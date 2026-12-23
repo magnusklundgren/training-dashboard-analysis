@@ -1,0 +1,5 @@
+# Health data, refetched with refresh.sh
+data/
+# Built from the data by build.py
+index.html
+__pycache__/

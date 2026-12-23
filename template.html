@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Training and health</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--band:#eef1f5;--dot:#a9c9ee;--good:#0aac23;--warn:#fbb315}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--band:#252a31;--dot:#2b5583}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:auto;padding:28px 20px 60px}h1{font-size:26px;margin:0}h2{font-size:20px;margin:40px 0 12px}h3{font-size:15px;margin:0}
+p{margin:0}.sub{color:var(--ink2);font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card{background:var(--surface);border-radius:10px;padding:16px;min-width:0}.wide{grid-column:1/-1}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}.tile b{display:block;font-size:30px;font-weight:600;line-height:1.25}
+.list{list-style:none;margin:8px 0 0;padding:0}.list li{padding:9px 0;border-top:1px solid var(--grid)}.list li:first-child{border:0}
+.chk{display:grid;grid-template-columns:86px 1fr;gap:10px}.st{font-size:13px;font-weight:600;white-space:nowrap}.st i{font-style:normal;display:inline-block;width:18px;height:18px;line-height:18px;border-radius:50%;text-align:center;font-size:12px;margin-right:6px;background:var(--grid);color:var(--ink)}
+.st.ok i{background:var(--good);color:#fff}.st.watch i{background:var(--warn);color:#0b0b0b}
+.filters{display:flex;gap:6px;margin:40px 0 -20px}.filters button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--axis);border-radius:7px;background:none;color:inherit;cursor:pointer}.filters button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink2);margin-top:6px}.key span::before{content:"";display:inline-block;width:12px;height:3px;border-radius:2px;background:var(--c);margin-right:6px;vertical-align:middle}.key .box::before{height:10px}.key .ring::before{width:9px;height:9px;border-radius:50%;background:none;border:2px solid var(--c)}.key .pt::before{width:9px;height:9px;border-radius:50%}
+.plot{position:relative;margin-top:8px}svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:11.5px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:7px 10px;font-size:12.5px;line-height:1.45;white-space:nowrap;z-index:3;display:none}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 9px;border-top:1px solid var(--grid);white-space:nowrap}th{color:var(--ink2);font-weight:500;border:0;white-space:normal;vertical-align:bottom}th:first-child,td:first-child{text-align:left}.goals td{white-space:normal;text-align:left;vertical-align:top}.goals th{text-align:left}
+label{display:block;font-size:13.5px;margin-top:12px}label output{font-weight:600}input[type=range]{width:100%;accent-color:var(--s1);margin:6px 0 0}
+summary{cursor:pointer;font-size:14px}details{margin-top:12px}.res{margin-top:14px}#stale{display:none;margin-top:12px;font-weight:600}
+@media(max-width:800px){.grid,.three{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.goals thead{display:none}.goals tr{display:block;padding:10px 0;border-top:1px solid var(--grid)}.goals td{display:block;border:0;padding:2px 0}.goals td:first-child{font-weight:600}.goals td:nth-child(2)::before{content:'Now: '}.goals td:nth-child(3)::before{content:'Needed: '}}
+</style></head><body><main>
+<header><h1>Training and health</h1><p class="sub" id="asof"></p><p id="stale"></p></header>
+<section class="tiles" id="tiles"></section>
+<div class="grid" style="margin-top:16px">
+ <section class="card"><h3>Warning signs</h3><ul class="list" id="checks"></ul></section>
+ <section class="card"><h3>Coming up</h3><ul class="list" id="up"></ul><h3 style="margin-top:20px">Body notes from the coach log</h3><ul class="list" id="notes"></ul></section>
+</div>
+<h2>Looking ahead</h2>
+<div class="grid">
+ <section class="card wide"><h3>Goals</h3><div class="scroll"><table class="goals"><thead><tr><th>Goal</th><th>Now</th><th>Needed</th><th>Context</th></tr></thead><tbody id="goals"></tbody></table></div></section>
+ <section class="card wide"><h3>Road to 300 W</h3><p class="sub">Outdoor FTP in watts. The estimate jumps after a hard effort and fades without one, so a fall in winter isn't all lost fitness.</p><div class="key"><span style="--c:var(--s1)">Estimated FTP (Intervals.icu)</span><span class="pt" style="--c:var(--s2)">95% of the month's best outdoor 20 minutes</span><span style="--c:var(--axis)">Steady path to the goal</span></div><div class="plot" id="road"></div></section>
+ <section class="card"><h3>What if: training load</h3><p class="sub">Where fitness (CTL) would be on 31 May if you build to a steady weekly load.</p>
+  <label>Weekly load you build to: <output id="lo"></output><input type="range" id="load" step="25" min="75"></label>
+  <label>Weeks to get there: <output id="wo"></output><input type="range" id="wks" min="4" max="20" value="12"></label>
+  <p class="res" id="lres" aria-live="polite"></p><div class="plot" id="proj"></div></section>
+ <section class="card"><h3>What if: running</h3><p class="sub">When you'd reach 2 × 5 km a week, the physio's step before a third run. Every fourth week holds steady.</p>
+  <label>Weekly increase: <output id="go"></output><input type="range" id="grow" min="4" max="10" value="8"></label>
+  <p class="res" id="rres" aria-live="polite"></p><div class="plot" id="rproj"></div></section>
+</div>
+<div class="filters" role="group" aria-label="Time range for everything below" id="filters"></div>
+<h2>Running</h2>
+<div class="grid">
+ <section class="card"><h3>Distance per week</h3><p class="sub">km, weeks starting Monday</p><div class="key"><span class="box" style="--c:var(--s1)">Recorded</span><span class="box" style="--c:var(--s2)">Hidden Strava runs, minimum distance</span></div><div class="plot" id="wkm"></div></section>
+ <section class="card"><h3>Average heart rate per run</h3><p class="sub">bpm. The line is your easy-run cap.</p><div class="key"><span class="pt" style="--c:var(--s1)">Usable reading</span><span class="ring" style="--c:var(--axis)">Doubtful reading</span></div><div class="plot" id="rhrun"></div></section>
+</div>
+<h2>Recovery</h2>
+<div class="key" style="margin:-6px 0 10px"><span style="--c:var(--s1)">7-day average</span><span class="pt" style="--c:var(--dot)">Single reading</span><span class="box" style="--c:var(--axis)">Your usual range, from the 60 days before</span></div>
+<div class="grid three">
+ <section class="card"><h3>HRV</h3><p class="sub">ms, higher is usually better</p><div class="plot" id="hrv"></div></section>
+ <section class="card"><h3>Resting heart rate</h3><p class="sub">bpm, lower is usually better</p><div class="plot" id="rhr"></div></section>
+ <section class="card"><h3>Sleep</h3><p class="sub">hours a night</p><div class="plot" id="sleep"></div></section>
+</div>
+<h2>Cycling and overall fitness</h2>
+<div class="grid">
+ <section class="card"><h3>Fitness (CTL)</h3><p class="sub">Average daily training load, weighted over about 6 weeks. All sports.</p><div class="plot" id="ctl"></div></section>
+ <section class="card"><h3>Best 20 minutes per month</h3><p class="sub">Watts. Indoor and outdoor use different power meters, so don't compare the two.</p><div class="key"><span class="pt" style="--c:var(--s1)">Outdoor</span><span class="pt" style="--c:var(--s2)">Indoor</span></div><div class="plot" id="p20"></div></section>
+</div>
+<h2>Month by month</h2>
+<section class="card"><div class="scroll"><table><thead><tr><th>Month</th><th>Ride hours</th><th>Run km</th><th>Gym sessions</th><th>Fitness (CTL)</th><th>Best 5 min outdoor, W</th><th>Best 20 min outdoor, W</th><th>Fastest 5 km</th><th>Metres per heartbeat</th><th>HRV, ms</th><th>Resting HR</th><th>Sleep, h</th></tr></thead><tbody id="months"></tbody></table></div>
+<details><summary>All runs in this range</summary><div class="scroll"><table><thead><tr><th>Date</th><th>km</th><th>Minutes</th><th>Pace /km</th><th>Average HR</th><th>Max HR</th><th>Note</th></tr></thead><tbody id="runs"></tbody></table></div></details></section>
+<h2>How far to trust this</h2><section class="card"><ul class="list" id="quality"></ul></section>
+</main>
+<script>
+const D=/*DATA*/null,$=i=>document.getElementById(i),T=s=>Date.parse(s+'T00:00Z'),DAY=864e5,NS='http://www.w3.org/2000/svg';
+const fd=(t,y)=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:y?'numeric':undefined,timeZone:'UTC'}),fm=t=>new Date(t).toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'});
+const ms=s=>s==null?'–':Math.floor(s/60)+':'+String(Math.round(s)%60).padStart(2,'0'),n=v=>v==null?'–':v;
+function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function row(cells){const r=el('tr');cells.forEach(c=>r.append(el('td',n(c))));return r}
+function sv(tag,at,p){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);p&&p.append(e);return e}
+/* One time chart. s: [{kind:line|dot|bar, pts:[[t,v,extra]], color, ring}], tip(t)->[[value,label]] */
+function chart(id,{s,x0,x1,y0,y1,refs=[],band,tip,h=210,label,end}){
+ const box=$(id);box.textContent='';const W=Math.max(260,box.clientWidth),L=34,R=end?44:12,B=22,Tp=10;
+ const X=t=>L+(t-x0)/(x1-x0)*(W-L-R),Y=v=>Tp+(1-(v-y0)/(y1-y0))*(h-Tp-B);
+ const g=sv('svg',{viewBox:`0 0 ${W} ${h}`,height:h,role:'img','aria-label':label,tabindex:0},box);
+ const raw=(y1-y0)/4,mag=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw);
+ for(let v=Math.ceil(y0/st)*st;v<=y1+1e-9;v+=st){sv('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:'var(--grid)'},g);sv('text',{x:L-6,y:Y(v)+4,'text-anchor':'end'},g).textContent=+v.toFixed(1)}
+ const mo=[];let d=new Date(x0);d=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1));while(+d<=x1){mo.push(+d);d=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1))}
+ const every=Math.ceil(mo.length/Math.max(2,Math.floor((W-L-R)/48)));mo.forEach((t,i)=>{if(i%every===0&&X(t)<W-R-10)sv('text',{x:X(t),y:h-5,'text-anchor':'middle'},g).textContent=fm(t)});
+ const path=(p,brk)=>{let o='',pen=0,last=0;p.forEach(q=>{if(q[1]==null){pen=0;return}if(brk&&q[0]-last>brk)pen=0;o+=(pen?'L':'M')+X(q[0]).toFixed(1)+','+Y(q[1]).toFixed(1);pen=1;last=q[0]});return o};
+ if(band){let seg=[];const fl=()=>{if(seg.length>1)sv('path',{d:path(seg.map(q=>[q[0],q[2]]))+path(seg.map(q=>[q[0],q[1]]).reverse()).replace('M','L')+'Z',fill:'var(--band)'},g);seg=[]};band.forEach(q=>q[1]==null?fl():seg.push(q));fl()}
+ s.forEach(q=>{if(q.kind==='line'){sv('path',{d:path(q.pts,q.brk),fill:'none',stroke:q.color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round',...(q.dash?{'stroke-dasharray':'5 5'}:{})},g);
+   if(q.end){const e=q.pts.filter(p=>p[1]!=null).at(-1);if(e)sv('text',{x:X(e[0])+6,y:Y(e[1])+4,style:'fill:var(--ink);font-weight:600'},g).textContent=q.end===true?e[1]:q.end}}
+  if(q.kind==='dot')q.pts.forEach(p=>p[1]!=null&&sv('circle',{cx:X(p[0]),cy:Y(p[1]),r:q.r||4.5,fill:q.ring?'var(--surface)':q.color,stroke:q.ring?q.color:'var(--surface)','stroke-width':q.r&&!q.ring?0:2},g));
+  if(q.kind==='bar'){const w=Math.max(2,Math.min(24,(X(x0+7*DAY)-X(x0))-2));q.pts.forEach(p=>{if(!p[1])return;const b=p[2]||0,top=Y(b+p[1]),ht=Math.max(1,Y(b)-top-(b?2:0)),r=Math.min(q.round===false?0:4,w/2,ht),x=X(p[0])+1;sv('path',{d:`M${x},${top+ht}V${top+r}Q${x},${top} ${x+r},${top}H${x+w-r}Q${x+w},${top} ${x+w},${top+r}V${top+ht}Z`,fill:q.color},g)})}});
+ refs.forEach(r=>{if(r.v<y0||r.v>y1)return;sv('line',{x1:L,x2:W-R,y1:Y(r.v),y2:Y(r.v),stroke:'var(--ink2)','stroke-width':1},g);const t=sv('text',{x:L+4,y:Y(r.v)-5,style:'paint-order:stroke;stroke:var(--surface);stroke-width:4px'},g);t.textContent=r.label});
+ if(!tip)return;const xs=[...new Set(s.flatMap(q=>q.pts.filter(p=>p[1]!=null).map(p=>p[0])))].sort((a,b)=>a-b);if(!xs.length)return;
+ const hair=sv('line',{y1:Tp,y2:h-B,stroke:'var(--axis)',visibility:'hidden'},g),tt=el('div',null,'tip');box.append(tt);let i=xs.length-1;
+ const off=s.some(q=>q.kind==='bar')?(X(x0+7*DAY)-X(x0))/2:0;
+ const show=()=>{const t=xs[i],x=X(t)+off;hair.setAttribute('x1',x);hair.setAttribute('x2',x);hair.setAttribute('visibility','visible');tt.textContent='';const r=tip(t);tt.append(el('div',r.title||fd(t,1),'sub'));r.rows.forEach(([v,l])=>{const e=el('div');e.append(el('b',v),' '+l);tt.append(e)});tt.style.display='block';tt.style.top='0';tt.style.left=Math.max(0,Math.min(x+12+tt.offsetWidth>W?x-12-tt.offsetWidth:x+12,W-tt.offsetWidth))+'px'};
+ const hide=()=>{hair.setAttribute('visibility','hidden');tt.style.display='none'};
+ g.addEventListener('pointermove',e=>{const px=e.clientX-g.getBoundingClientRect().left-off;let b=0;xs.forEach((t,k)=>{if(Math.abs(X(t)-px)<Math.abs(X(xs[b])-px))b=k});i=b;show()});g.addEventListener('pointerleave',hide);g.addEventListener('blur',hide);g.addEventListener('focus',()=>g.matches(':focus-visible')&&show());
+ g.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();i=Math.max(0,Math.min(xs.length-1,i+(e.key==='ArrowLeft'?-1:1)));show()}})}
+const today=T(D.today),F=D.facts,C=D.cfg;let days=182;
+function statics(){
+ $('asof').textContent=`Data through ${fd(today,1)}. Refreshed ${D.built}.`;
+ const age=Math.floor((Date.now()-today)/DAY);if(age>2){$('stale').style.display='block';$('stale').textContent=`This is ${age} days old. Run refresh.sh to update it.`}
+ [['Running',F.last4+' km','a week, average of the last 4 full weeks'],['Fitness (CTL)',F.ctl,`peak was ${Math.round(F.ctl_peak[1])} on ${fd(T(F.ctl_peak[0]))}`],['Estimated FTP',F.eftp+' W',`peak was ${F.eftp_peak[1]} W on ${fd(T(F.eftp_peak[0]))}`],['HRV',D.hrv.at(-1)[2]==null?'–':Math.round(D.hrv.at(-1)[2])+' ms','7-day average'+(D.hrv.at(-1)[6]?`, usually about ${Math.round(D.hrv.at(-1)[6])}`:'')]].forEach(([a,b,c])=>{const e=el('div',null,'card tile');e.append(el('h3',a),el('b',b),el('span',c,'sub'));$('tiles').append(e)});
+ const S={watch:['!','Watch'],none:['?','No data'],ok:['✓','Fine']},o={watch:0,none:1,ok:2};
+ [...D.checks].sort((a,b)=>o[a.state]-o[b.state]).forEach(c=>{const l=el('li',null,'chk'),b=el('span',null,'st '+c.state),x=el('div');b.append(el('i',S[c.state][0]),S[c.state][1]);x.append(el('b',c.name),el('div',c.text,'sub'));l.append(b,x);$('checks').append(l)});
+ const li=(id,a,f,none)=>{a.length?a.forEach(x=>{const l=el('li');l.append(el('span',fd(T(x.d))+'  ','sub'),f(x));$(id).append(l)}):$(id).append(el('li',none,'sub'))};
+ li('up',D.upcoming,x=>x.name,'Nothing planned in Intervals.icu for the next 14 days.');li('notes',D.notes,x=>x.text,'No notes found.');
+ D.goals.forEach(g=>$('goals').append(row([g.name,g.now,g.gap,g.note])));
+ const q=D.quality;[`${q.hidden} sessions came from Strava and can't be read directly. Where best-effort data shows a run, its distance is a minimum. The real total may be higher.`,`${q.dup} indoor rides were recorded twice and are counted once in ride hours. Fitness (CTL) comes straight from Intervals.icu and still counts them twice, mostly in December 2025.`,`${q.doubtful} of ${q.runs} runs have heart rate that looks wrong: an average under 140, or a maximum at least 35 above the average. Some may be real hard finishes.`,`HRV and sleep start in December 2025. Resting heart rate starts on ${fd(T(C.real_resting_hr_from),1)}, because before that it was a constant 52, which looks like a default value.`,'Outdoor power is shown from 2025, but estimated FTP only from 15 March 2026, when outdoor power became regular again.','The warning signs are simple rules, not a diagnosis. They can\'t see pain or how you feel.'].forEach(t=>$('quality').append(el('li',t)));
+ $('load').max=D.plan.max;$('load').value=Math.min(D.plan.max,Math.max(75,Math.round(D.plan.recent*2/25)*25));['load','wks','grow'].forEach(i=>$(i).addEventListener('input',plan));
+}
+function road(){const G=C.ftp_goal,e=D.eftp.map(p=>[T(p[0]),p[1]]),m=D.months.filter(x=>x.p20o&&T(x.p20o[1])>=e[0][0]).map(x=>[T(x.p20o[1]),Math.round(x.p20o[0]*.95),x.p20o[0]]),all=[...e,...m].map(p=>p[1]);
+ chart('road',{h:240,end:1,label:'Estimated outdoor FTP and path to goal',x0:e[0][0],x1:T(G.date),y0:Math.floor(Math.min(...all)/20)*20,y1:G.watts+10,s:[{kind:'line',pts:[[today,F.eftp],[T(G.date),G.watts]],color:'var(--axis)',dash:1,end:G.watts+' W'},{kind:'line',pts:e,color:'var(--s1)'},{kind:'dot',pts:m,color:'var(--s2)'}],
+ tip:t=>{const r=[],a=e.find(p=>p[0]===t),b=m.find(p=>p[0]===t);a&&r.push([a[1]+' W','estimated FTP']);b&&r.push([b[1]+' W',`from ${b[2]} W for 20 minutes`]);t===T(G.date)&&r.push([G.watts+' W','goal']);return{rows:r}}})}
+function plan(){const L=+$('load').value,w=+$('wks').value,g=+$('grow').value/100,k=1-Math.exp(-1/42),end=T(C.ftp_goal.date),P=D.plan;
+ $('lo').textContent=`${L} (about ${(L/P.perHour).toFixed(1)} h of outdoor riding)`;$('wo').textContent=w;$('go').textContent=Math.round(g*100)+'%';
+ let c=D.ctl.at(-1)[1],pts=[[today,c]],up=0;for(let i=1,t=today+DAY;t<=end;i++,t+=DAY){const f=Math.min(1,i/(w*7)),wl=P.recent+(L-P.recent)*f;c+=(wl/7-c)*k;pts.push([t,+c.toFixed(1)]);if(i>=7)up=Math.max(up,c-pts[i-7][1])}
+ const pk=Math.round(F.ctl_peak[1]);$('lres').textContent=`Fitness ${Math.round(c)} on ${fd(end)}, against ${F.ctl} now and a peak of ${pk}. Fastest rise: ${up.toFixed(1)} a week${up>5?', at or over your 5 to 7 limit':', inside your 5 to 7 limit'}. Your last 4 weeks averaged ${P.recent}.`;
+ const past=D.ctl.map(p=>[T(p[0]),p[1]]).filter(p=>p[0]>=today-120*DAY);chart('proj',{h:170,end:1,label:'Projected fitness',x0:past[0][0],x1:end,y0:0,y1:Math.max(pk,c)+8,s:[{kind:'line',pts:past,color:'var(--s1)'},{kind:'line',pts,color:'var(--s1)',dash:1,end:String(Math.round(c))}],tip:t=>({rows:[[String(Math.round((past.find(p=>p[0]===t)||pts.find(p=>p[0]===t))[1])),t>today?'projected':'fitness']]})});
+ let km=C.run_start_km_per_week,goal=C.run_steps_km_per_week.at(-1).km,mon=today-((new Date(today).getUTCDay()+6)%7)*DAY,r=[[mon,km]],i=0;while(km<goal&&i<40){i++;if(i%4)km=Math.min(goal,km*(1+g));r.push([mon+i*7*DAY,+km.toFixed(1)])}
+ $('rres').textContent=`About ${i} weeks: 2 × 5 km in the week of ${fd(r.at(-1)[0],1)}, starting from ${C.run_start_km_per_week} km this week. Only step up while your shins stay settled.`;
+ chart('rproj',{h:170,label:'Projected weekly run distance',x0:r[0][0],x1:Math.max(r.at(-1)[0]+8*DAY,r[0][0]+35*DAY),y0:0,y1:goal+2,refs:[{v:goal,label:'2 × 5 km'}],s:[{kind:'bar',pts:r,color:'var(--s1)'}],tip:t=>({title:'Week of '+fd(t),rows:[[r.find(p=>p[0]===t)[1]+' km','if every step goes well']]})})}
+function ranged(){const x0=days?Math.max(today-days*DAY,T('2025-06-01')):T('2025-06-01'),x1=today+DAY,I=t=>t>=x0,sc=(a,p)=>{const v=a.filter(q=>q!=null),lo=Math.min(...v),hi=Math.max(...v),d=(hi-lo)*p||1;return[lo-d,hi+d]};
+ const wk=D.weeks.map(w=>[T(w.d),w.km,w.hidden]).filter(w=>I(w[0])),rx0=Math.max(x0,T(D.weeks[0].d)),steps=C.run_steps_km_per_week.at(-1);
+ chart('wkm',{label:'Weekly run distance',x0:Math.min(rx0,wk[0]?wk[0][0]:rx0),x1:wk.at(-1)[0]+8*DAY,y0:0,y1:Math.max(steps.km,...wk.map(w=>w[1]+w[2]))+1.5,s:[{kind:'bar',pts:wk.map(w=>[w[0],w[1]]),color:'var(--s1)'},{kind:'bar',pts:wk.map(w=>[w[0],w[2],w[1]]),color:'var(--s2)'}],tip:t=>{const w=wk.find(p=>p[0]===t);return{title:'Week of '+fd(t,1),rows:[[(w[1]+w[2]).toFixed(1)+' km',w[2]?'in total, at least'+` (${w[2]} km hidden)`:'in total']]}}});
+ const rs=D.runs.filter(r=>I(T(r.d))),hr=rs.filter(r=>r.hr);
+ chart('rhrun',{label:'Average heart rate per run',x0:rx0,x1:x1+3*DAY,y0:100,y1:195,refs:[{v:C.easy_hr_cap,label:'Easy cap '+C.easy_hr_cap}],s:[{kind:'dot',ring:1,pts:hr.filter(r=>!r.ok).map(r=>[T(r.d),r.hr]),color:'var(--axis)'},{kind:'dot',pts:hr.filter(r=>r.ok).map(r=>[T(r.d),r.hr]),color:'var(--s1)'}],tip:t=>({rows:hr.filter(r=>T(r.d)===t).map(r=>[r.hr+' bpm',`${r.km} km at ${ms(r.pace)}/km${r.ok?'':', doubtful'}`])})});
+ [['hrv','ms','HRV'],['rhr','bpm','Resting heart rate'],['sleep','h','Sleep']].forEach(([k,u,l])=>{const a=D[k].filter(p=>I(T(p[0]))),[y0,y1]=sc(a.flatMap(p=>[p[1],p[3],p[4]]),.05);chart(k,{h:190,end:1,label:l,x0:Math.max(x0,T(D[k][0][0])),x1,y0,y1,band:a.map(p=>[T(p[0]),p[3],p[4]]),s:[{kind:'dot',r:2,pts:a.map(p=>[T(p[0]),p[1]]),color:'var(--dot)'},{kind:'line',pts:a.map(p=>[T(p[0]),p[2]]),color:'var(--s1)',end:true}],tip:t=>{const p=a.find(q=>T(q[0])===t),r=[];p[2]!=null&&r.push([p[2]+' '+u,'7-day average']);p[1]!=null&&r.push([p[1]+' '+u,'this day']);p[3]!=null&&r.push([`${p[3]} to ${p[4]}`,'usual range']);return{rows:r}}})});
+ const c=D.ctl.map(p=>[T(p[0]),p[1]]).filter(p=>I(p[0]));chart('ctl',{end:1,label:'Fitness over time',x0,x1,y0:0,y1:Math.max(...c.map(p=>p[1]))+5,s:[{kind:'line',pts:c,color:'var(--s1)',end:String(F.ctl)}],tip:t=>({rows:[[String(c.find(p=>p[0]===t)[1]),'fitness']]})});
+ const mm=D.months.filter(m=>T(m.m+'-28')>=x0),o=mm.filter(m=>m.p20o).map(m=>[T(m.p20o[1]),m.p20o[0]]),inn=mm.filter(m=>m.p20i).map(m=>[T(m.p20i[1]),m.p20i[0]]),v=[...o,...inn];
+ chart('p20',{label:'Best 20-minute power per month',x0:Math.min(x0,...v.map(p=>p[0]))-3*DAY,x1:x1+3*DAY,y0:Math.floor(Math.min(...v.map(p=>p[1]))/20)*20-10,y1:Math.max(...v.map(p=>p[1]))+12,s:[{kind:'line',pts:o,color:'var(--s1)',brk:75*DAY},{kind:'line',pts:inn,color:'var(--s2)',brk:75*DAY},{kind:'dot',pts:o,color:'var(--s1)'},{kind:'dot',pts:inn,color:'var(--s2)'}],tip:t=>({rows:[...o.filter(p=>p[0]===t).map(p=>[p[1]+' W','outdoor']),...inn.filter(p=>p[0]===t).map(p=>[p[1]+' W','indoor'])]})});
+ $('months').textContent='';[...mm].reverse().forEach(m=>$('months').append(row([new Date(T(m.m+'-01')).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'}),m.ride,m.km,m.gym,m.ctl,m.p5o&&m.p5o[0],m.p20o&&m.p20o[0],ms(m.k5),m.mpb,m.hrv,m.rhr,m.sleep])));
+ $('runs').textContent='';[...rs].reverse().forEach(r=>$('runs').append(row([fd(T(r.d),1),(r.hidden?'≥ ':'')+r.km,(r.hidden?'≥ ':'')+r.min,ms(r.pace),r.hr,r.max,r.hidden?'Hidden, best effort only':r.ok?'':'HR doubtful'])))}
+[[91,'3 months'],[182,'6 months'],[365,'1 year'],[0,'All']].forEach(([d,l])=>{const b=el('button',l);b.type='button';b.setAttribute('aria-pressed',d===days);b.onclick=()=>{days=d;[...$('filters').children].forEach(x=>x.setAttribute('aria-pressed',x===b));ranged()};$('filters').append(b)});
+statics();road();plan();ranged();let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{road();plan();ranged()},120)});
+</script></body></html>
