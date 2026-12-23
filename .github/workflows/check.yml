@@ -1,0 +1,14 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # No tests yet: lint and compile only
+  check:
+    uses: magnusklundgren/ci/.github/workflows/python.yml@v1
