@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Training{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ title }}</h1><p class="intro">{{ when }}. Log working sets only, not the warm-up.</p></div>
+{% if not started %}<div class="ranges" role="group" aria-label="Length"><a href="?"{% if not short %} aria-current="true"{% endif %}>Full</a><a href="?short=1"{% if short %} aria-current="true"{% endif %}>One set less</a></div>{% endif %}</div>
+{% for x in clashes %}<p class="status bad">{{ x }}</p>{% endfor %}
+<p class="status bad" id="lost" role="alert" hidden></p>
+<div class="gym">{% for c in cards %}{% include "exercise.html" %}{% endfor %}</div>
+<form class="add"><label>Another exercise <select name="add">{% for k, e in others %}<option value="{{ k }}">{{ e.name }}</option>{% endfor %}</select></label>{% if short %}<input type="hidden" name="short" value="1">{% endif %}<button class="quiet">Add</button></form>
+<p><a class="button" href="/strength">Done</a></p>
+<p id="rest" data-ago="{{ ago if ago is not none }}" hidden>Rest <b></b></p>
+<script src="/static/gym.js?{{ version }}" defer></script>
+{% endblock %}

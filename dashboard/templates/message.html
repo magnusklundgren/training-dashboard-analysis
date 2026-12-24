@@ -1,2 +1,2 @@
 {% extends "base.html" %}{% block title %}{{ title }}{% endblock %}
-{% block main %}<h1>{{ title }}</h1><p class="intro">{{ text }}</p>{% endblock %}
+{% block main %}<h1>{{ title }}</h1><p class="intro">{{ text }}</p>{% if links %}<p class="open">Open in {% for name, url in links %}<a href="{{ url }}" target="_blank" rel="noreferrer">{{ name }}</a>{% endfor %}</p>{% endif %}{% endblock %}

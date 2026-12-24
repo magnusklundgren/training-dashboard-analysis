@@ -1,6 +1,6 @@
 # Training dashboard
 
-A private, self-hosted dashboard for training and health, built on data from [Intervals.icu](https://intervals.icu). It only reads from Intervals.icu and never changes anything there. Pain scores and limits entered in the app stay in its own database.
+A private, self-hosted dashboard for training and health, built on data from [Intervals.icu](https://intervals.icu). It only reads from Intervals.icu and never changes anything there. Pain scores, gym sets and limits entered in the app stay in its own database.
 
 | Page | Shows |
 |---|---|
@@ -55,12 +55,14 @@ uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
 | `dashboard/calc.py` | Rules carried over from the first version |
 | `dashboard/insights.py` | Everything added since |
 | `dashboard/builder.py` | How far to run this week. The rules are listed at the top |
+| `dashboard/strength.py` | What to lift next. The rules are listed at the top |
 | `dashboard/pages.py` | What each page shows, as plain data |
 | `dashboard/web.py` | Login and pages |
 | `dashboard/static/charts.js` | Draws the charts, without a library. HTMX (0BSD licence) is included, so the browser loads nothing from elsewhere |
 
 Choices worth knowing:
 
+- The strength log only suggests more when every set was done with good form and a rep left. Leg weights start out frozen, and calf work follows the pain check. Exercises and routines are in `config.json`.
 - The mileage builder starts from what was actually run, never from the calendar, and never adds missed distance later. Nothing increases until you have approved a growth rate and filled in the pain check. Warning signs of a serious injury give no numbers at all, only "stop running and see a physio or doctor".
 - Sessions that Intervals.icu can't share, because they came from Strava, are shown as unknown. They never count as rest or as missed.
 - The Giant power meter, used on the road, is the truth. Trainer watts (BKOOL, also with MyWhoosh) are an indoor reference only: they are marked as such, never converted, and never count in records, the power curve or "What stands out". The rule is `trusted()` in `insights.py`.
