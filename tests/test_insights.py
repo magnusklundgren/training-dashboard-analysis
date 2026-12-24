@@ -166,5 +166,13 @@ class Pages(unittest.TestCase):
         self.assertEqual(got, [[15, 100], [45, 200], [75, None], [105, None]])
 
 
+class Links(unittest.TestCase):
+    def test_each_session_links_only_where_its_id_is_known(self):
+        go = lambda **more: [u.rsplit("/", 2)[1:] for _, u in pages.links(dict(id="i1", **more))]
+        self.assertEqual(go(), [["activities", "i1"]])
+        self.assertEqual(go(source="GARMIN_CONNECT", external_id="22", strava_id="33"), [["activities", "i1"], ["activities", "33"], ["activity", "22"]])
+        self.assertEqual(go(source="OAUTH_CLIENT", external_id="ride.fit"), [["activities", "i1"]])
+
+
 if __name__ == "__main__":
     unittest.main()

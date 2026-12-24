@@ -24,10 +24,10 @@
  {% elif c.kind == "builder" %}{{ advice(c.plan.now, "This week", c.short) }}{% if c.plan.next %}{{ advice(c.plan.next, "Next week", c.short) }}{% elif not c.short and c.plan.now.state != "stop" %}<p class="sub">Next week is worked out on Sunday, from what you really run. Distance you miss is never added later.</p>{% endif %}
   {% if c.short %}<p><a href="/running#pain">Fill in the pain check</a></p>{% elif c.plan.now.state == "stop" %}<form method="post" action="/cleared" class="cleared"><label><input type="checkbox" name="sure" value="true" required> A physio or doctor has said I can run again</label><button>Clear</button></form>{% endif %}
  {% elif c.kind == "pain" %}<div id="pain">{% for d, label, km in c.plan.dates %}{% set n = c.notes.get(d) %}{% set done = n and n.during is not none and (n.morning is not none or loop.first and label.startswith("Today")) %}
-  <details class="day"{% if d == c.plan.latest and not done %} open{% endif %}><summary>{{ label }}{% if km %}, {{ km }}{% else %}, no run synced{% endif %} <span class="sub">{% if n %}{{ "during " ~ n.during if n.during is not none else "during –" }}, {{ "morning after " ~ n.morning if n.morning is not none else "morning after –" }}{% elif km %}not filled in{% endif %}</span></summary>
+  <details class="day"{% if d == c.plan.latest and not done %} open{% endif %}><summary>{{ label }}{% if km %}, {{ km }}{% else %}, nothing recorded{% endif %} <span class="sub">{% if n %}{{ "during " ~ n.during if n.during is not none else "during –" }}, {{ "morning after " ~ n.morning if n.morning is not none else "morning after –" }}{% elif km %}not filled in{% endif %}</span></summary>
   <form method="post" action="/pain"><input type="hidden" name="day" value="{{ d }}">
-  {{ scale("during", "Worst pain during the run, 0 is none", n.during if n else none) }}
-  <label class="tick"><input type="checkbox" name="building" value="true"{% if n and n.building %} checked{% endif %}> It was building during the run</label>
+  {{ scale("during", "Worst pain during it, 0 is none", n.during if n else none) }}
+  <label class="tick"><input type="checkbox" name="building" value="true"{% if n and n.building %} checked{% endif %}> It was building</label>
   {% if not label.startswith("Today") %}{{ scale("morning", "The morning after", n.morning if n else none) }}{% else %}<p class="sub">Answer the morning after tomorrow.</p>{% endif %}
   <fieldset class="flags"><legend>Any pain like this? Leave empty if not.</legend>{% for k, name in (("spot", "On one bony spot"), ("hop", "When hopping"), ("night", "At night")) %}<label class="tick"><input type="checkbox" name="flags" value="{{ k }}"{% if n and k in n.flags %} checked{% endif %}> {{ name }}</label>{% endfor %}</fieldset>
   <button>Save</button></form></details>{% endfor %}</div>
@@ -38,5 +38,7 @@
   <label>Most runs in a week<input type="number" name="runs" min="1" max="7" value="{{ p.runs }}" required></label>
   <label>Longest run, km<input type="number" name="km" min="1" max="42" step="0.5" value="{{ p.km }}" required></label>
   <button>{{ "Approve" if p.growth is none else "Save" }}</button><p class="sub">If a physio or doctor gave you a limit, enter theirs. The suggestion never goes over it.</p></form>
+ {% elif c.kind == "gym" %}<div class="start">{% for k, name, started in c.routines %}<a class="button" href="/gym/{{ c.today }}/{{ k }}">{{ "Continue " if started }}{{ name }}</a>{% endfor %}</div>
+ {% elif c.kind == "gymlimits" %}<form method="post" action="/gym-limits" class="cleared"><label><input type="checkbox" name="frozen" value="true"{% if c.frozen %} checked{% endif %}> Freeze the weights for legs and calves</label><p class="sub">Reps can still go up. Turn it off when your physio or plan allows more weight.</p><button>Save</button></form>
  {% elif c.kind == "planner" %}<div hx-get="/plan/{{ c.which }}" hx-trigger="load" hx-swap="innerHTML"><p class="empty">Loading…</p></div>{% endif %}
 </section>{% endmacro %}

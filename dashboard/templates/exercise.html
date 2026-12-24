@@ -1,0 +1,18 @@
+{% set a = c.advice %}{% set ex = c.ex %}
+<section class="card exercise{% if c.done|length >= c.target %} complete{% endif %}" id="ex-{{ c.key }}">
+<div class="exhead"><h3>{{ ex.name }}</h3><span class="sub">{{ c.done|length }} of {{ c.target }} sets</span></div>
+{% if a.state == "stop" %}<p><span class="state stop"><i aria-hidden="true">!</i>Leave it out.</span> Stop running and see a physio or doctor.</p>
+{% else %}<p class="big">{{ c.target }} × {{ a.reps }}{% if a.weight %}, {{ "+" if ex.bodyweight }}{{ "%g"|format(a.weight) }} kg{% endif %}</p>
+<p><span class="state {{ {"up": "ok", "skip": "watch"}.get(a.state, "none") }}"><i aria-hidden="true">{{ {"up": "↑", "skip": "!", "ask": "?", "less": "↓"}.get(a.state, "=") }}</i>{{ {"up": "More", "skip": "Skip today", "ask": "Tell me first", "less": "Less", "first": "New"}.get(a.state, "Same") }}</span> <span class="sub">{{ a.why|join(" ") }}{% if a.state == "ask" %} <a href="/running#pain">Fill in</a>{% endif %}</span></p>{% endif %}
+<p class="sets"><span class="sub">{{ "Last, " ~ c.last[0] if c.last else "Last" }}</span> <span>{{ c.last[1] if c.last else "–" }}</span></p>
+<p class="sets"><span class="sub">Today</span> <b>{{ c.done_text if c.done else "–" }}</b></p>
+{% if a.state != "stop" %}<form method="post" action="/gym/{{ day }}/{{ routine }}/set" hx-post="/gym/{{ day }}/{{ routine }}/set" hx-target="#ex-{{ c.key }}" hx-swap="outerHTML" hx-disabled-elt="find .effort button">
+<input type="hidden" name="exercise" value="{{ c.key }}"><input type="hidden" name="n" value="{{ c.n }}"><input type="hidden" name="target" value="{{ c.target }}">
+{% if ex.step %}<div class="step"><button type="button" data-by="-{{ ex.step }}" aria-label="Less weight">−</button><label><input type="number" inputmode="decimal" name="weight" min="0" max="500" step="any" value="{{ "%g"|format(c.weight) if c.weight is not none else ("0" if ex.bodyweight) }}" required><span>kg{{ " extra" if ex.bodyweight }}{{ ", " ~ ex.per if ex.per }}</span></label><button type="button" data-by="{{ ex.step }}" aria-label="More weight">+</button></div>
+{% else %}<input type="hidden" name="weight" value="0">{% endif %}
+<div class="step"><button type="button" data-by="-1" aria-label="Fewer reps">−</button><label><input type="number" inputmode="numeric" name="reps" min="0" max="100" value="{{ c.reps }}" required><span>reps{{ ", each leg" if ex.each }}</span></label><button type="button" data-by="1" aria-label="More reps">+</button></div>
+<label class="tick"><input type="checkbox" name="slipped" value="true"> My form slipped</label>
+<fieldset class="effort"><legend>Set {{ c.n }}: reps you had left. Tap to save.</legend><div>{% for v in range(5) %}<button name="left" value="{{ v }}">{{ "4+" if v == 4 else v }}</button>{% endfor %}</div></fieldset>
+</form>{% endif %}
+{% if c.done %}<form method="post" action="/gym/{{ day }}/{{ routine }}/undo" hx-post="/gym/{{ day }}/{{ routine }}/undo" hx-target="#ex-{{ c.key }}" hx-swap="outerHTML"><input type="hidden" name="exercise" value="{{ c.key }}"><input type="hidden" name="n" value="{{ c.n - 1 }}"><button class="quiet">Undo set {{ c.n - 1 }}</button></form>{% endif %}
+</section>

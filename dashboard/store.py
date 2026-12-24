@@ -12,6 +12,7 @@ CREATE INDEX IF NOT EXISTS docs_day ON docs (kind, day);
 CREATE TABLE IF NOT EXISTS streams (id TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS syncs (id INTEGER PRIMARY KEY, at TEXT NOT NULL, full INTEGER NOT NULL, ok INTEGER NOT NULL, note TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pain (day TEXT PRIMARY KEY, during INTEGER, building INTEGER NOT NULL, morning INTEGER, flags TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sets (day TEXT, routine TEXT, exercise TEXT, n INTEGER, weight REAL NOT NULL, reps INTEGER NOT NULL, left INTEGER NOT NULL, good INTEGER NOT NULL, target INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, routine, exercise, n));
 CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -87,7 +88,7 @@ class Store:
         with self._open() as db:
             db.execute("INSERT OR REPLACE INTO streams VALUES (?, ?)", (id, json.dumps(streams)))
 
-    # Entered in the app. A sync never touches these two tables.
+    # Entered in the app. A sync never touches these tables.
 
     def pain(self):
         with self._open() as db:
@@ -97,6 +98,20 @@ class Store:
     def save_pain(self, day, during, building, morning, flags):
         with self._open() as db:
             db.execute("INSERT OR REPLACE INTO pain VALUES (?, ?, ?, ?, ?, ?)", (day, during, int(building), morning, json.dumps(flags), precise()))
+
+    def sets(self):
+        keys = "day", "routine", "exercise", "n", "weight", "reps", "left", "good", "target", "at"
+        with self._open() as db:
+            return [dict(zip(keys, r)) for r in db.execute(f"SELECT {', '.join(keys)} FROM sets ORDER BY day, at, n")]
+
+    def save_set(self, day, routine, exercise, n, weight, reps, left, good, target):
+        """Set n is replaced if it exists, so a double tap or a retry never logs it twice."""
+        with self._open() as db:
+            db.execute("INSERT OR REPLACE INTO sets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (day, routine, exercise, n, weight, reps, left, int(good), target, precise()))
+
+    def drop_set(self, day, routine, exercise, n):
+        with self._open() as db:
+            db.execute("DELETE FROM sets WHERE day = ? AND routine = ? AND exercise = ? AND n = ?", (day, routine, exercise, n))
 
     def prefs(self):
         with self._open() as db:

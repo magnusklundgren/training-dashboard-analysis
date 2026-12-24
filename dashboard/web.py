@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import builder, insights, pages
+from . import builder, insights, pages, strength
 from .calc import Season
 from .store import Store, precise
 from .sync import Client, Syncer, SyncError
@@ -42,8 +42,9 @@ def create(settings, syncer=None):
     app.state.syncer, app.state.store = syncer, store
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(nav=pages.NAV, ranges=pages.RANGES, version=int(max(f.stat().st_mtime for f in (HERE / "static").iterdir())))
+    templates.env.globals.update(nav=pages.NAV, sites=pages.SITES, ranges=pages.RANGES, version=int(max(f.stat().st_mtime for f in (HERE / "static").iterdir())))
     cache, failures = {}, defaultdict(list)
+    gym = settings.config.get("gym") or dict(exercises={}, routines={})
 
     def season():
         log = settings.coach_log
@@ -128,7 +129,11 @@ def create(settings, syncer=None):
             return default
 
     def running_plan(s):
-        return builder.overview(s, store.pain(), store.prefs(), dt.date.today() if settings.live else s.today)
+        return builder.overview(s, store.pain(), store.prefs(), today(s),
+                                strength.calf_days(store.sets(), gym["exercises"]))
+
+    def today(s):
+        return dt.date.today() if settings.live else s.today
 
     def back():
         return RedirectResponse("/running#builder", 303)
@@ -158,6 +163,51 @@ def create(settings, syncer=None):
         if sure:
             store.save_prefs(cleared=precise())
         return back()
+
+    def gym_cards(date, routine, short=False, extra=None):
+        return strength.cards(season(), store.sets(), gym, store.pain(), store.prefs(), date.isoformat(), routine, short, extra)
+
+    @app.get("/gym/{date}/{routine}", response_class=HTMLResponse)
+    def gym_session(request: Request, date: dt.date, routine: str, short: bool = False, add: str = ""):
+        s, day = season(), date.isoformat()
+        if not s or routine not in gym["routines"]:
+            return show(request, "message.html", current="strength", title="Not found", text="There is no such session, or nothing has been synced yet.")
+        cards = gym_cards(date, routine, short, add)
+        done = [r["at"] for c in cards for r in c["done"]]
+        ago = round((dt.datetime.now() - dt.datetime.fromisoformat(max(done))).total_seconds()) if done else None
+        return show(request, "gym.html", current="strength", title=gym["routines"][routine]["name"], when=f"{date:%A} {date.day} {date:%B}", day=day, routine=routine, cards=cards,
+                    short=short, started=bool(done), ago=ago, clashes=strength.clashes(s, day) if strength.heavy(gym, routine) else [],
+                    others=[x for x in gym["exercises"].items() if x[0] not in {c["key"] for c in cards}])
+
+    def changed(request, date, routine, exercise):
+        """The exercise's card for htmx, or the whole page without it"""
+        if not request.headers.get("hx-request"):
+            return RedirectResponse(f"/gym/{date}/{routine}#ex-{exercise}", 303)
+        card = next(c for c in gym_cards(date, routine, extra=exercise) if c["key"] == exercise)
+        return templates.TemplateResponse(request, "exercise.html", dict(c=card, day=date.isoformat(), routine=routine))
+
+    def check_gym(date, routine, exercise):
+        now = dt.date.today()
+        if not season() or routine not in gym["routines"] or exercise not in gym["exercises"] or not now - dt.timedelta(60) <= date <= now:
+            raise HTTPException(422, "No such exercise, or not a day in the last 60.")
+
+    @app.post("/gym/{date}/{routine}/set", response_class=HTMLResponse)
+    def save_set(request: Request, date: dt.date, routine: str, exercise: str = Form(), n: int = Form(ge=1, le=20), weight: float = Form(ge=0, le=500),
+                 reps: int = Form(ge=0, le=100), left: int = Form(ge=0, le=4), target: int = Form(ge=1, le=20), slipped: bool = Form(False)):
+        check_gym(date, routine, exercise)
+        store.save_set(date.isoformat(), routine, exercise, n, round(weight, 2), reps, left, not slipped, target)
+        return changed(request, date, routine, exercise)
+
+    @app.post("/gym/{date}/{routine}/undo", response_class=HTMLResponse)
+    def undo_set(request: Request, date: dt.date, routine: str, exercise: str = Form(), n: int = Form()):
+        check_gym(date, routine, exercise)
+        store.drop_set(date.isoformat(), routine, exercise, n)
+        return changed(request, date, routine, exercise)
+
+    @app.post("/gym-limits")
+    def gym_limits(frozen: bool = Form(False)):
+        store.save_prefs(frozen=frozen)
+        return RedirectResponse("/strength", 303)
 
     @app.get("/plan/{which}", response_class=HTMLResponse)
     def plan(request: Request, which: str, target: str = "", weeks: str = "12", growth: str = ""):
@@ -197,7 +247,8 @@ def create(settings, syncer=None):
         if not a:
             known = s and any(str(x["id"]) == id for x in s.hidden)
             text = "Intervals.icu can't share this session, because it came from Strava. It still counts as done." if known else "No such session. It may be a duplicate that was merged."
-            return templates.TemplateResponse(request, "message.html", dict(status=status(), current="activities", title="Unknown session" if known else "Not found", text=text), status_code=200 if known else 404)
+            return templates.TemplateResponse(request, "message.html", dict(status=status(), current="activities", title="Unknown session" if known else "Not found", text=text,
+                links=[("Strava", f"https://www.strava.com/activities/{id}")] if known and id.isdigit() else []), status_code=200 if known else 404)
         streams = store.streams(id)
         if streams is None and syncer.client:
             try:
@@ -217,7 +268,7 @@ def create(settings, syncer=None):
         span, s = request.session.get("range", "182"), season()
         if not s:
             return show(request, "message.html", current=name, title="No data yet", text="The first sync can take a minute. If it fails, the reason is shown at the top.")
-        extra = (running_plan(s), store.pain()) if name in ("today", "running") else ()
+        extra = (running_plan(s), store.pain()) if name in ("today", "running") else (store.sets(), gym, store.prefs(), today(s).isoformat()) if name == "strength" else ()
         return show(request, "page.html", current=name, page=pages.PAGES[name](s, span, *extra), span=span if name in pages.RANGED else None, syncs=store.history())
 
     return app

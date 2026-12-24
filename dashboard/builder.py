@@ -39,47 +39,51 @@ def baseline(tot):
     return min(sum(tot[:2]) / 2, sum(tot) / 4)
 
 
-def judge(s, notes, prefs, today, tot):
-    """(state, reasons). notes: {date: {during, building, morning, flags, at}}"""
-    flagged = [d for d, n in notes.items() if n["flags"] and n["at"] > (prefs.get("cleared") or "")]
-    if flagged:
-        names = dict(FLAGS)
-        return "stop", [f"{nice(day(d))}: pain {' and '.join(names[f].lower() for f in notes[d]['flags'])}." for d in sorted(flagged)]
-
-    runs = sorted({r["d"] for r in s.runs if r["d"] <= today.isoformat()})
-    since = (today - dt.timedelta(RECENT)).isoformat()
-    need = sorted({d for d in runs if d >= since} | set(runs[-1:]))
-    missing = []
-    for d in need:
+def signs(notes, prefs, today, need, runs):
+    """What the pain check says: {stop, missing, reduce, hold}, each a list of reasons. need: the dates that must have a score."""
+    names, since, now = dict(FLAGS), (today - dt.timedelta(RECENT)).isoformat(), today.isoformat()
+    flagged = sorted(d for d, n in notes.items() if n["flags"] and n["at"] > (prefs.get("cleared") or ""))
+    out = dict(stop=[f"{nice(day(d))}: pain {' and '.join(names[f].lower() for f in notes[d]['flags'])}." for d in flagged], missing=[], reduce=[], hold=[])
+    what = lambda d: "the run" if d in runs else "the calf work"
+    for d in sorted(need):
         n = notes.get(d) or {}
         if n.get("during") is None:
-            missing.append(f"How was the pain during the run on {nice(day(d))}?")
+            out["missing"].append(f"How was the pain during {what(d)} on {nice(day(d))}?")
         if n.get("morning") is None:
-            missing.append(f"How was it the morning after the run on {nice(day(d))}?" if d < today.isoformat() else "Today's run needs tomorrow morning's answer as well.")
-
-    limit, hold, reduce = prefs["pain"], [], []
-    for d in sorted(set(need) | {d for d in notes if since <= d <= today.isoformat()}):
+            out["missing"].append(f"How was it the morning after {what(d)} on {nice(day(d))}?" if d < now else f"Today's {what(d)[4:]} needs tomorrow morning's answer as well.")
+    limit = prefs["pain"]
+    for d in sorted(set(need) | {d for d in notes if since <= d <= now}):
         n = notes.get(d)
         if not n:
             continue
-        during, when = n["during"] or 0, nice(day(d))
+        during, when, then = n["during"] or 0, nice(day(d)), "during the run" if d in runs else "that day"
         if n["morning"]:
-            reduce.append(f"{when}: still {n['morning']} out of 10 the next morning. Don't run until it's gone.")
+            out["reduce"].append(f"{when}: still {n['morning']} out of 10 the next morning. Don't run until it's gone.")
         if during >= 5 or (during > limit and n["building"]):
-            reduce.append(f"{when}: {during} out of 10 during the run{', and building' if n['building'] else ''}.")
+            out["reduce"].append(f"{when}: {during} out of 10 {then}{', and building' if n['building'] else ''}.")
         elif during > limit:
-            hold.append(f"{when}: {during} out of 10 during the run, over your limit of {limit}.")
+            out["hold"].append(f"{when}: {during} out of 10 {then}, over your limit of {limit}.")
         elif n["building"]:
-            hold.append(f"{when}: the pain was building during the run.")
+            out["hold"].append(f"{when}: the pain was building {then}.")
+    return out
+
+
+def judge(s, notes, prefs, today, tot):
+    """(state, reasons). notes: {date: {during, building, morning, flags, at}}"""
+    runs = sorted({r["d"] for r in s.runs if r["d"] <= today.isoformat()})
+    since = (today - dt.timedelta(RECENT)).isoformat()
+    x = signs(notes, prefs, today, {d for d in runs if d >= since} | set(runs[-1:]), set(runs))
+    if x["stop"]:
+        return "stop", x["stop"]
     # Known pain is acted on even if another answer is missing.
-    if reduce:
-        return "reduce", reduce + hold + missing
-    if missing:
-        return "ask", missing + hold
+    if x["reduce"]:
+        return "reduce", x["reduce"] + x["hold"] + x["missing"]
+    if x["missing"]:
+        return "ask", x["missing"] + x["hold"]
     if not sum(tot[:2]):
         return "restart", ["No runs in the last two finished weeks."]
-    if hold:
-        return "hold", hold
+    if x["hold"]:
+        return "hold", x["hold"]
     if prefs["growth"] is None:
         return "hold", ["You haven't approved a growth rate yet."]
     if tot[0] > tot[1] > tot[2] > tot[3]:
@@ -127,12 +131,15 @@ def suggest(s, notes, prefs, today, target):
     return out
 
 
-def overview(s, notes, prefs, today):
-    """This week, and on Sundays next week too, when this week is as good as over."""
+def overview(s, notes, prefs, today, calf=()):
+    """calf: dates with calf work, which need a pain score too. This week, and on Sundays next week too, when this week is as good as over."""
     week = monday(today)
     out = dict(now=suggest(s, notes, prefs, today, week), prefs=DEFAULTS | prefs, proposed=PROPOSED,
                next=suggest(s, notes, prefs, today, week + dt.timedelta(7)) if today.weekday() == 6 else None)
-    dates = sorted({r["d"] for r in s.runs if r["d"] >= (today - dt.timedelta(14)).isoformat()} | {today.isoformat()}, reverse=True)
-    out["latest"] = max((r["d"] for r in s.runs), default=None)
-    out["dates"] = [(d, ("Today, " if d == today.isoformat() else "") + f"{day(d):%A} {nice(day(d))}", next((f"{r['km']} km" for r in s.runs if r["d"] == d), None)) for d in dates]
+    done = {r["d"]: f"{r['km']} km" for r in s.runs}
+    for d in calf:
+        done[d] = f"{done[d]} and calf work" if d in done else "calf work"
+    dates = sorted({d for d in done if d >= (today - dt.timedelta(14)).isoformat()} | {today.isoformat()}, reverse=True)
+    out["latest"] = max(done, default=None)
+    out["dates"] = [(d, ("Today, " if d == today.isoformat() else "") + f"{day(d):%A} {nice(day(d))}", done.get(d)) for d in dates]
     return out

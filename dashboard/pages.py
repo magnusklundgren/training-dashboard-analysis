@@ -6,10 +6,12 @@ import datetime as dt
 import statistics as st
 
 from . import insights as ins
+from . import strength as sets
 from .calc import day, is_indoor, mean, mmss, nice, rnd
 
 NAV = (("today", "Today"), ("fitness", "Fitness"), ("cycling", "Cycling"), ("running", "Running"), ("strength", "Strength"),
        ("body", "Health"), ("history", "History"), ("activities", "Activities"), ("data", "Data"))
+SITES = (("Intervals.icu", "https://intervals.icu/"), ("Strava", "https://www.strava.com/athlete/training"), ("Garmin Connect", "https://connect.garmin.com/modern/activities"))
 RANGES = (("90", "3 months"), ("182", "6 months"), ("365", "1 year"), ("all", "All"))
 RANGED = {"fitness", "cycling", "running", "strength", "body"}
 SPORT_COLOR = {"Ride": "s1", "Run": "s2", "Gym": "s3", "Other": "s4"}
@@ -330,7 +332,31 @@ def gym_kind(a):
     return "A" if n.endswith(" A") or " A " in n else "B" if n.endswith(" B") or " B " in n else "Not named"
 
 
-def strength(s, span):
+def gym_groups(s, start, rows, gym, prefs, now):
+    ex, days, charts = gym["exercises"], {}, []
+    for r in rows:
+        days.setdefault((r["day"], r["routine"]), {}).setdefault(r["exercise"], []).append(r)
+    name = lambda k: gym["routines"].get(k, {}).get("name", k)
+    for key in dict.fromkeys(r["exercise"] for r in rows if r["day"] >= start and r["exercise"] in ex):
+        past = [x for x in reversed(sets.sessions(rows, key)) if x[0] >= start]
+        if any(r["weight"] for _, x in past for r in x):
+            charts.append(plot(ex[key]["name"], "kg", [line("Heaviest set", [[d, max(r["weight"] for r in x), sets.text(x, ex[key])] for d, x in past], "s3"),
+                                                       dots("Estimated best single", [[d, round(sets.best(x), 1) if sets.best(x) else None] for d, x in past], "mute")]))
+        else:
+            charts.append(plot(ex[key]["name"], "reps", [line("Best set", [[d, max(r["reps"] for r in x), sets.text(x, ex[key])] for d, x in past], "s3")], whole=True))
+    ahead = [(e["start_date_local"][:10], e.get("name") or "Gym") for e in s.raw["events"] if e.get("category") == "WORKOUT" and e.get("type") == "WeightTraining"
+             and now <= e["start_date_local"][:10] and gym_kind(e) in gym["routines"] and sets.heavy(gym, gym_kind(e))]
+    warn = [(nice(day(d)), f"{n}: {why}") for d, n in sorted(ahead) for why in sets.clashes(s, d)]
+    logged = [[(f"{nice(day(d))} {d[:4]}", f"/gym/{d}/{k}"), name(k), "; ".join(f"{ex.get(e, {}).get('name', e)} {sets.text(x, ex.get(e, {}))}" for e, x in done.items())]
+              for (d, k), done in sorted(days.items(), reverse=True) if d >= start]
+    return [group("", dict(kind="gym", title="Log a session", today=now, routines=[(k, v["name"], (now, k) in days) for k, v in gym["routines"].items()], wide=True),
+                  dict(kind="list", title="Heavy legs at a bad time", items=warn, wide=True) if warn else None),
+            group("Exercises", *charts, note="The best single is a formula, from sets of up to 12 reps. Never test it because of a number here.") if charts else group(""),
+            group("", table("Logged sessions", ["Date", "Session", "Sets"], logged) if logged else None,
+                  dict(kind="gymlimits", title="Your limits", frozen=prefs.get("frozen", True)))]
+
+
+def strength(s, span, rows=(), plan=None, prefs=None, now=None):
     start = since(s, span)
     gym = [a for a in s.acts if ins.sport(a) == "Gym"]
     here = [a for a in gym if ins.date(a) >= start]
@@ -342,7 +368,8 @@ def strength(s, span):
     if lifted:
         tiles += [tile("Lifted per session", f"{st.median(a['kg_lifted'] for a in lifted):,.0f} kg", "median: sets × reps × weight"),
                   tile("Time per session", f"{st.median(a['moving_time'] for a in here) / 60:.0f} min", "median")]
-    return dict(title="Strength", intro="What Intervals.icu knows about gym sessions. Exercises, sets and reps are not there yet.", tiles=tiles, groups=[
+    return dict(title="Strength", intro="Log sets here during the session. Time and load come from Intervals.icu.", tiles=tiles, groups=[
+        *(gym_groups(s, start, rows, plan, prefs, now) if plan else ()),
         group("", plot("Sessions per week", "Your aim is 1 to 2", [bars("Sessions", [[w.isoformat(), v["Gym"]] for w, v in count.items() if (w + dt.timedelta(6)).isoformat() >= start], "s3")],
                        week_bars=True, wide=True, whole=True),
               plot("Weight lifted per session", "kg in total", [dots(f"Gym {k}" if len(k) == 1 else k, [[ins.date(a), round(a["kg_lifted"]), a.get("name")] for a in lifted if gym_kind(a) == k], c)
@@ -459,6 +486,16 @@ def activities(s, kind="", text=""):
     return [activity_row(a) for a in rows]
 
 
+def links(a):
+    """The same session on the other sites, where its id is known. Garmin's id is the external id of sessions that came from there."""
+    out, garmin = [("Intervals.icu", f"https://intervals.icu/activities/{a['id']}")], str(a.get("external_id") or "")
+    if a.get("strava_id"):
+        out.append(("Strava", f"https://www.strava.com/activities/{a['strava_id']}"))
+    if a.get("source") == "GARMIN_CONNECT" and garmin.isdigit():
+        out.append(("Garmin Connect", f"https://connect.garmin.com/modern/activity/{garmin}"))
+    return out
+
+
 def activity(s, id, streams):
     """One session: its numbers, its curves and how it compares."""
     a = s.by_id.get(id)
@@ -498,7 +535,7 @@ def activity(s, id, streams):
         rows = [[f"{int(k) / 1000:g} km", clock(w), clock(min(x[1] for x in ins.run_best(s, k)))] for k, w in sorted(best.items(), key=lambda x: int(x[0]))]
     like = [b for b in s.acts if b is not a and ins.sport(b) == kind and is_indoor(b) == is_indoor(a) and ins.date(b) <= ins.date(a)
             and abs(b["moving_time"] / max(1, a["moving_time"]) - 1) < .25][-6:]
-    return dict(title=a.get("name") or a["type"], intro=f"{day(ins.date(a)):%A} {day(ins.date(a)).day} {day(ins.date(a)):%B %Y}, {a['start_date_local'][11:16]}", tiles=tiles, link=f"https://intervals.icu/activities/{id}", groups=[
+    return dict(title=a.get("name") or a["type"], intro=f"{day(ins.date(a)):%A} {day(ins.date(a)).day} {day(ins.date(a)):%B %Y}, {a['start_date_local'][11:16]}", tiles=tiles, links=links(a), groups=[
         group("Through the session", *curves), group("How it compares",
               dict(kind="plot", title="Intensity", sub="Minutes", how=None, spec=dict(type="hbar", unit="min", title="Intensity", rows=[[n, round(v / 60)] for n, v in zip(("Easy", "Moderate", "Hard"), z)])) if z else None,
               table("Best efforts", ["", "This session", "Your best" if kind != "Ride" or ins.trusted(a) else "Best indoor reference"], rows, wide=False) if rows else None,

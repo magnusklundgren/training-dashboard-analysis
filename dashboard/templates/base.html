@@ -12,6 +12,7 @@
 <nav class="side" aria-label="Pages">
  <a class="brand" href="/">Training</a>
  <div class="links">{% for key, name in nav %}<a href="/{{ '' if key == 'today' else key }}"{% if key == current %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</div>
+ <div class="sites">{% for name, url in sites %}<a href="{{ url }}" target="_blank" rel="noreferrer">{{ name }}<span aria-hidden="true"> ↗</span></a>{% endfor %}</div>
  <form method="post" action="/logout"><button class="quiet">Log out</button></form>
 </nav>
 <main id="main">{% include "status.html" %}{% block main %}{% endblock %}</main>

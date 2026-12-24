@@ -7,5 +7,29 @@
   "outdoor_power_from": "2026-03-15",
   "real_wellness_from": "2025-12-13",
   "real_resting_hr_from": "2026-01-18",
-  "coaching_dir": "~/coaching"
+  "coaching_dir": "~/coaching",
+  "gym": {
+    "exercises": {
+      "squat": {"name": "Back squat", "body": "legs", "low": 5, "high": 5, "step": 2.5},
+      "rdl": {"name": "Romanian deadlift", "body": "legs", "low": 6, "high": 8, "step": 2.5},
+      "lunge": {"name": "Reverse lunge", "body": "legs", "low": 8, "high": 10, "step": 2.5, "each": true},
+      "press": {"name": "Overhead press", "body": "upper", "low": 6, "high": 8, "step": 2.5},
+      "pullup": {"name": "Pull-up", "body": "upper", "low": 3, "high": 5, "step": 2.5, "bodyweight": true},
+      "row": {"name": "Barbell row", "body": "upper", "low": 8, "high": 10, "step": 2.5},
+      "incline": {"name": "Incline dumbbell press", "body": "upper", "low": 8, "high": 10, "step": 2, "per": "each hand"},
+      "lateral": {"name": "Lateral raise", "body": "upper", "low": 8, "high": 12, "step": 1, "per": "each hand"},
+      "pushup": {"name": "Push-up", "body": "upper", "low": 8, "high": 20, "step": 0},
+      "calf_seated": {"name": "Seated calf raise", "body": "calf", "low": 12, "high": 15, "step": 2.5},
+      "calf_standing": {"name": "Standing calf raise, both legs", "body": "calf", "low": 12, "high": 15, "step": 2.5, "bodyweight": true},
+      "calf_seated_home": {"name": "Seated calf raise, no weight", "body": "calf", "low": 12, "high": 20, "step": 0},
+      "calf_standing_home": {"name": "Standing calf raise, no weight", "body": "calf", "low": 12, "high": 20, "step": 0},
+      "calf_single": {"name": "Single-leg calf raise", "body": "calf", "low": 12, "high": 15, "step": 2, "bodyweight": true, "each": true},
+      "tibialis": {"name": "Tibialis wall raise", "body": "calf", "low": 15, "high": 20, "step": 0}
+    },
+    "routines": {
+      "A": {"name": "Gym A", "exercises": [["squat", 3], ["press", 3], ["calf_standing", 3], ["pullup", 4], ["lateral", 3], ["tibialis", 2]]},
+      "B": {"name": "Gym B", "exercises": [["rdl", 3], ["lunge", 3], ["row", 3], ["incline", 3], ["calf_seated", 3], ["lateral", 3]]},
+      "home": {"name": "Home", "exercises": [["calf_seated_home", 3], ["calf_standing_home", 3], ["pushup", 3]]}
+    }
+  }
 }
