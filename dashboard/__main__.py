@@ -1,4 +1,4 @@
-"""python -m dashboard serve | sync | backup"""
+"""python -m dashboard serve | sync | backup | coach"""
 import datetime as dt
 import logging
 import os
@@ -29,6 +29,9 @@ def main(command):
         target = folder / f"dashboard-{dt.datetime.now():%Y-%m-%d-%H%M%S}.sqlite3"
         Store(settings.database).backup(target)
         print(target)
+    elif command == "coach":
+        from . import coach
+        print(coach.write(settings), end="")
     else:
         sys.exit(__doc__)
 
