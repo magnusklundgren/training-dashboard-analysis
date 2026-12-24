@@ -217,8 +217,7 @@ def cycling(s, span):
     monthly = lambda secs: [line("Giant meter", cut(ins.monthly_best(s, secs), start), "s1", marks=True, gap=75),
                             line("Trainer, indoor reference", cut(ins.monthly_best(s, secs, reference=True), start), "mute", marks=True, gap=75)]
     eff = ins.ride_efficiency(s)
-    colors = {"Giant meter": "s1", "MyWhoosh": "s2", "BKOOL trainer": "s3"}
-    names = {"Giant meter": "Giant meter"}  # the others are only a reference
+    colors = {"Giant meter": "s1", "Trainer": "mute"}
     dist = ins.weekly(s, lambda a: 0 if ins.sport(a) != "Ride" or is_indoor(a) else (a.get("distance") or 0) / 1000)
     climb = ins.weekly(s, lambda a: 0 if ins.sport(a) != "Ride" or is_indoor(a) else a.get("total_elevation_gain") or 0)
     wk = lambda t: [[w.isoformat(), round(v["Ride"])] for w, v in t.items() if (w + dt.timedelta(6)).isoformat() >= start]
@@ -229,7 +228,7 @@ def cycling(s, span):
                 if z["id"][0] == "Z":
                     zones[z["id"]] = zones.get(z["id"], 0) + z["secs"] / 3600
     zone = dict(Z1="Recovery", Z2="Endurance", Z3="Tempo", Z4="Threshold", Z5="VO2 max", Z6="Anaerobic", Z7="Sprint")
-    return dict(title="Cycling", intro="The Giant meter is the truth, on the road and on the trainer. Trainer watts are only an indoor reference.", tiles=tiles, groups=[
+    return dict(title="Cycling", intro="The Giant meter is the truth. Trainer watts are only an indoor reference.", tiles=tiles, groups=[
         group("Power", plot(f"Road to {goal['watts']} W", "Outdoor FTP in watts, whole history",
                             [line("Steady path to the goal", [[s.today.isoformat(), s.eftp[-1][1]], [goal["date"], goal["watts"]]] if s.eftp else [], "mute", dash=True, end=True),
                              line("Estimated FTP", s.eftp), dots("95% of the month's best 20 minutes", [[m["p20o"][1], round(m["p20o"][0] * .95)] for m in road], "s2")],
@@ -238,8 +237,8 @@ def cycling(s, span):
                    "Where the blue line sits close to the grey one, you are near your best. A gap can also mean you simply haven't tried that duration lately.",
                    wide=True, x="log", xfmt="secs", unit="W", y0=0)),
         group("Aerobic engine", plot("Watts per heartbeat", "Zone 2 riding, at least 20 steady minutes",
-                                     [dots(names.get(k, f"{k}, reference"), [[p[0], p[1], (p[2].get("name") or "") + (", indoors" if is_indoor(p[2]) else "")] for p in cut(v, start)], colors.get(k, "s4")) for k, v in eff.items() if cut(v, start)],
-                                     "Higher means more power for the same heart rate. Trust the Giant dots. The BKOOL trainer reads too low on some days and too high on others, so its dots say little about you. Heat, caffeine and poor sleep "
+                                     [dots("Trainer, indoor reference" if k == "Trainer" else k, [[p[0], p[1], p[2].get("name")] for p in cut(v, start)], colors.get(k, "s4")) for k, v in eff.items() if cut(v, start)],
+                                     "Higher means more power for the same heart rate. Trust the Giant dots. The trainer reads too low on some days and too high on others, so its dots say little about you. Heat, caffeine and poor sleep "
                                      "move it too. A sudden large jump up, with a heart rate that won't rise, can be a sign of underfuelling."),
               plot("Heart rate drift", "Percent, outdoor rides of an hour or more", [dots("Drift", [[p[0], p[1], p[2].get("name")] for p in cut(ins.drift(s), start)])],
                    "How much heart rate rises against power in the second half. Under 5% on a steady ride is good endurance. Stops and hills blur it. "
@@ -427,8 +426,8 @@ def data(s, span):
              "If best-effort data shows a run, its distance is a minimum.",
              f"{s.dropped} sessions were recorded twice and count once here. Fitness and fatigue come straight from Intervals.icu, which still counts both, mostly in December 2025.",
              f"{doubtful} of {len(s.runs)} runs have a heart rate that looks wrong, so they are left out of efficiency numbers.",
-             "The Giant meter is the truth for power, on the road and on the trainer. The BKOOL trainer doesn't calibrate properly, so its watts are only an indoor reference. "
-             "MyWhoosh watts are treated the same way. Neither counts in power records, the power curve or 'What stands out'.",
+             "The Giant meter is the truth for power. The trainer (BKOOL, also with MyWhoosh) doesn't calibrate properly, so its watts are only an indoor reference. "
+             "They don't count in power records, the power curve or 'What stands out'.",
              "Load from indoor rides is rough, because Intervals.icu works it out from those watts and the FTP setting for indoor rides has changed. Fitness (CTL) follows it.",
              f"HRV and sleep start on {nice(day(s.cfg['real_wellness_from']))} {s.cfg['real_wellness_from'][:4]}. Resting heart rate starts on "
              f"{nice(day(s.cfg['real_resting_hr_from']))} {s.cfg['real_resting_hr_from'][:4]}, because before that it was a constant 52, which looks like a default value.",

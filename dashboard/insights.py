@@ -19,26 +19,26 @@ def sport(a):
 
 
 def meter(a):
-    """What measured the power. Watts from different sources are never compared."""
+    """What measured the power: the trainer indoors, a power meter on the road.
+
+    Indoors the label in the file is ignored. The bike with the Giant meter doesn't fit on the trainer, but a ride there
+    has carried its name. BKOOL and MyWhoosh rides are the same trainer.
+    """
     if not a.get("icu_weighted_avg_watts"):
         return None
+    if is_indoor(a):
+        return "Trainer"
     name = a.get("power_meter") or ""
-    if name.startswith("GIANT"):
-        return "Giant meter"
-    if name.startswith("BKOOL"):
-        return "BKOOL trainer"
-    if "MYWHOOSH" in (a.get("device_name") or "").upper():
-        return "MyWhoosh"
-    return name.title() or "Unknown source"
+    return "Giant meter" if name.startswith("GIANT") else name.title() or "Unknown source"
 
 
 def trusted(a):
-    """Real watts: the Giant meter, on the road or on the trainer. It is the only meter used outdoors.
+    """Real watts, which means measured on the road.
 
-    The BKOOL trainer does not calibrate properly and reads too low on some days and too high on others, so no factor
-    can correct it. Trainer watts are only a reference for other indoor rides.
+    The trainer does not calibrate properly and reads too low on some days and too high on others, so no factor can
+    correct it. Its watts are only a reference for other indoor rides.
     """
-    return bool(meter(a)) and (meter(a) == "Giant meter" or not is_indoor(a))
+    return bool(meter(a)) and not is_indoor(a)
 
 
 def date(a):
