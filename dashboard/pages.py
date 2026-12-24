@@ -185,7 +185,7 @@ def fitness(s, span):
         group("What it is made of", plot("Load per week", "By sport, weeks starting Monday", by_sport(loads, start, 0), week_bars=True),
               plot("Hours per week", "By sport", by_sport(hours, start), week_bars=True),
               plot("Intensity per week", "Hours easy, moderate and hard, riding and running", ranges,
-                   "Outdoor rides use power zones. Indoor rides and runs use heart rate, because indoor watts were scored against your outdoor FTP. "
+                   "Outdoor rides use power zones. Indoor rides and runs use heart rate, because trainer watts are unreliable and the FTP setting for indoor rides has changed. "
                    "Easy is up to 91% of threshold heart rate, moderate up to 100%.", week_bars=True),
               plot("Monotony", "Average daily load divided by its variation, weeks with 3 or more sessions",
                    [dots("Monotony", [m[:2] for m in mono])],
@@ -204,7 +204,7 @@ def cycling(s, span):
         tiles.append(tile("Estimated FTP", f"{s.eftp[-1][1]} W", f"goal {goal['watts']} W by {nice(day(goal['date']))} {goal['date'][:4]}"))
     now, all_time = (ins.power_best(s, since=x) for x in ((s.today - dt.timedelta(90)).isoformat(), None))
     if 1200 in all_time:
-        tiles.append(tile("Best 20 min outdoors", f"{all_time[1200][0]} W", nice(day(all_time[1200][1])) + (
+        tiles.append(tile("Best 20 min", f"{all_time[1200][0]} W", nice(day(all_time[1200][1])) + (
             f", last 90 days {now[1200][0]} W" if 1200 in now else "")))
     tiles += [tile("Riding in this range", f"{sum(a['moving_time'] for a in here) / 3600:.0f} h", f"{len(here)} rides"),
               tile("Distance outdoors", f"{sum((a.get('distance') or 0) for a in here if not is_indoor(a)) / 1000:,.0f} km",
@@ -213,11 +213,12 @@ def cycling(s, span):
     before = ins.power_best(s, until=(s.today - dt.timedelta(90)).isoformat(), since=(s.today - dt.timedelta(180)).isoformat())
     curve = [line(n, [[k, v[0], nice(day(v[1])) + " " + v[1][:4]] for k, v in b.items()], c, **m) for n, b, c, m in
              (("All time", all_time, "mute", {}), ("The 90 days before", before, "s2", {}), ("Last 90 days", now, "s1", {})) if b]
-    indoor = ins.power_best(s, indoor=True)
-    monthly = lambda k: [line("Outdoors", [[m[k + "o"][1], m[k + "o"][0]] for m in s.months if m[k + "o"] and m[k + "o"][1] >= start], "s1", marks=True, gap=75),
-                         line("Indoors", [[m[k + "i"][1], m[k + "i"][0]] for m in s.months if m[k + "i"] and m[k + "i"][1] >= start], "s2", marks=True, gap=75)]
+    indoor = ins.power_best(s, reference=True)
+    monthly = lambda secs: [line("Giant meter", cut(ins.monthly_best(s, secs), start), "s1", marks=True, gap=75),
+                            line("Trainer, indoor reference", cut(ins.monthly_best(s, secs, reference=True), start), "mute", marks=True, gap=75)]
     eff = ins.ride_efficiency(s)
     colors = {"Giant meter": "s1", "MyWhoosh": "s2", "BKOOL trainer": "s3"}
+    names = {"Giant meter": "Giant meter"}  # the others are only a reference
     dist = ins.weekly(s, lambda a: 0 if ins.sport(a) != "Ride" or is_indoor(a) else (a.get("distance") or 0) / 1000)
     climb = ins.weekly(s, lambda a: 0 if ins.sport(a) != "Ride" or is_indoor(a) else a.get("total_elevation_gain") or 0)
     wk = lambda t: [[w.isoformat(), round(v["Ride"])] for w, v in t.items() if (w + dt.timedelta(6)).isoformat() >= start]
@@ -227,29 +228,29 @@ def cycling(s, span):
             for z in a.get("icu_zone_times") or []:
                 if z["id"][0] == "Z":
                     zones[z["id"]] = zones.get(z["id"], 0) + z["secs"] / 3600
-    names = dict(Z1="Recovery", Z2="Endurance", Z3="Tempo", Z4="Threshold", Z5="VO2 max", Z6="Anaerobic", Z7="Sprint")
-    return dict(title="Cycling", intro="Watts from different power meters are never mixed in one trend.", tiles=tiles, groups=[
+    zone = dict(Z1="Recovery", Z2="Endurance", Z3="Tempo", Z4="Threshold", Z5="VO2 max", Z6="Anaerobic", Z7="Sprint")
+    return dict(title="Cycling", intro="The Giant meter is the truth, on the road and on the trainer. Trainer watts are only an indoor reference.", tiles=tiles, groups=[
         group("Power", plot(f"Road to {goal['watts']} W", "Outdoor FTP in watts, whole history",
                             [line("Steady path to the goal", [[s.today.isoformat(), s.eftp[-1][1]], [goal["date"], goal["watts"]]] if s.eftp else [], "mute", dash=True, end=True),
                              line("Estimated FTP", s.eftp), dots("95% of the month's best 20 minutes", [[m["p20o"][1], round(m["p20o"][0] * .95)] for m in road], "s2")],
                             "The estimate jumps after a hard effort and fades without one, so a fall in winter isn't all lost fitness.", wide=True),
-              plot("Power curve outdoors", "Best average watts for each duration", curve,
+              plot("Power curve", "Best average watts for each duration, Giant meter", curve,
                    "Where the blue line sits close to the grey one, you are near your best. A gap can also mean you simply haven't tried that duration lately.",
                    wide=True, x="log", xfmt="secs", unit="W", y0=0)),
         group("Aerobic engine", plot("Watts per heartbeat", "Zone 2 riding, at least 20 steady minutes",
-                                     [dots(k, [[p[0], p[1], p[2].get("name")] for p in cut(v, start)], colors.get(k, "s4")) for k, v in eff.items() if cut(v, start)],
-                                     "Higher means more power for the same heart rate. Compare only dots of the same colour. Heat, caffeine and poor sleep "
+                                     [dots(names.get(k, f"{k}, reference"), [[p[0], p[1], (p[2].get("name") or "") + (", indoors" if is_indoor(p[2]) else "")] for p in cut(v, start)], colors.get(k, "s4")) for k, v in eff.items() if cut(v, start)],
+                                     "Higher means more power for the same heart rate. Trust the Giant dots. The BKOOL trainer reads too low on some days and too high on others, so its dots say little about you. Heat, caffeine and poor sleep "
                                      "move it too. A sudden large jump up, with a heart rate that won't rise, can be a sign of underfuelling."),
               plot("Heart rate drift", "Percent, outdoor rides of an hour or more", [dots("Drift", [[p[0], p[1], p[2].get("name")] for p in cut(ins.drift(s), start)])],
                    "How much heart rate rises against power in the second half. Under 5% on a steady ride is good endurance. Stops and hills blur it. "
                    "Values that keep being strongly negative can be a sign of underfuelling.", refs=[dict(v=5, label="Good, under 5%")], nearest=True)),
         group("Volume", plot("Outdoor distance per week", "km", [bars("Distance", wk(dist))], week_bars=True),
               plot("Climbing per week", "metres", [bars("Climbing", wk(climb))], week_bars=True)),
-        group("More detail", plot("Best 20 minutes per month", "Watts", monthly("p20"), "Indoor watts come from other meters, so don't compare the two lines."),
-              plot("Best 5 minutes per month", "Watts", monthly("p5")),
+        group("More detail", plot("Best 20 minutes per month", "Watts", monthly(1200), "Don't compare the two lines. Trainer watts are only a rough reference for other indoor rides."),
+              plot("Best 5 minutes per month", "Watts", monthly(300)),
               dict(kind="plot", title="Time in power zones", sub="Hours outdoors in this range", how="Zones follow the FTP that was set on the day.",
-                   spec=dict(type="hbar", unit="h", title="Time in power zones", rows=[[f"{z} {names.get(z, '')}", round(h, 1)] for z, h in sorted(zones.items())]) if zones else None),
-              table("Power records", ["Duration", "Outdoors", "Date", "Indoors", "Date"],
+                   spec=dict(type="hbar", unit="h", title="Time in power zones", rows=[[f"{z} {zone.get(z, '')}", round(h, 1)] for z, h in sorted(zones.items())]) if zones else None),
+              table("Power records", ["Duration", "Giant meter", "Date", "Indoor reference", "Date"],
                     [[ins.duration(k), *cell(all_time.get(k)), *cell(indoor.get(k))] for k in sorted(set(all_time) | set(indoor))], wide=False), folded=True)])
 
 
@@ -426,7 +427,9 @@ def data(s, span):
              "If best-effort data shows a run, its distance is a minimum.",
              f"{s.dropped} sessions were recorded twice and count once here. Fitness and fatigue come straight from Intervals.icu, which still counts both, mostly in December 2025.",
              f"{doubtful} of {len(s.runs)} runs have a heart rate that looks wrong, so they are left out of efficiency numbers.",
-             "Your power comes from three sources: the Giant meter, MyWhoosh and the BKOOL trainer. Their watts are never compared.",
+             "The Giant meter is the truth for power, on the road and on the trainer. The BKOOL trainer doesn't calibrate properly, so its watts are only an indoor reference. "
+             "MyWhoosh watts are treated the same way. Neither counts in power records, the power curve or 'What stands out'.",
+             "Load from indoor rides is rough, because Intervals.icu works it out from those watts and the FTP setting for indoor rides has changed. Fitness (CTL) follows it.",
              f"HRV and sleep start on {nice(day(s.cfg['real_wellness_from']))} {s.cfg['real_wellness_from'][:4]}. Resting heart rate starts on "
              f"{nice(day(s.cfg['real_resting_hr_from']))} {s.cfg['real_resting_hr_from'][:4]}, because before that it was a constant 52, which looks like a default value.",
              "Gym sessions and running impact barely show in fitness (CTL).",
@@ -457,7 +460,7 @@ def activity(s, id, streams):
     if kind == "Run" and a.get("average_speed"):
         tiles.append(tile("Pace", mmss(1000 / a["average_speed"]), "per km"))
     if a.get("icu_average_watts"):
-        tiles.append(tile("Power", f"{a['icu_average_watts']:.0f} W", f"weighted {a['icu_weighted_avg_watts']} W, {ins.meter(a)}"))
+        tiles.append(tile("Power", f"{a['icu_average_watts']:.0f} W", f"weighted {a['icu_weighted_avg_watts']} W, {ins.meter(a)}{'' if ins.trusted(a) else ', reference only'}"))
     if a.get("average_heartrate"):
         tiles.append(tile("Heart rate", f"{a['average_heartrate']:.0f}", f"max {a['max_heartrate']:.0f}" if a.get("max_heartrate") else ""))
     if a.get("kg_lifted"):
@@ -478,7 +481,7 @@ def activity(s, id, streams):
             curves.append(plot(name, unit, [line(name, pts, SPORT_COLOR[kind])], x="linear", xfmt="clock", wide=key in ("watts", "heartrate"), **more))
     z = ins.intensity(a)
     best = next((c["best"] for c in s.raw["power"] + s.raw["pace"] if str(c["id"]) == id), {})
-    top = ins.power_best(s, indoor=is_indoor(a)) if kind == "Ride" else {}
+    top = ins.power_best(s, reference=not ins.trusted(a)) if kind == "Ride" else {}
     if kind == "Ride":
         rows = [[ins.duration(int(k)), f"{w} W", f"{top[int(k)][0]} W" if int(k) in top else "–"] for k, w in sorted(best.items(), key=lambda x: int(x[0]))]
     else:
@@ -488,7 +491,7 @@ def activity(s, id, streams):
     return dict(title=a.get("name") or a["type"], intro=f"{day(ins.date(a)):%A} {day(ins.date(a)).day} {day(ins.date(a)):%B %Y}, {a['start_date_local'][11:16]}", tiles=tiles, link=f"https://intervals.icu/activities/{id}", groups=[
         group("Through the session", *curves), group("How it compares",
               dict(kind="plot", title="Intensity", sub="Minutes", how=None, spec=dict(type="hbar", unit="min", title="Intensity", rows=[[n, round(v / 60)] for n, v in zip(("Easy", "Moderate", "Hard"), z)])) if z else None,
-              table("Best efforts", ["", "This session", "Your best " + ("indoors" if is_indoor(a) else "outdoors") if kind == "Ride" else "Your best"], rows, wide=False) if rows else None,
+              table("Best efforts", ["", "This session", "Your best" if kind != "Ride" or ins.trusted(a) else "Best indoor reference"], rows, wide=False) if rows else None,
               table("Similar sessions before it", ACTIVITY_HEAD, [activity_row(b) for b in reversed(like)], "Same sport and about the same length") if like else None)])
 
 

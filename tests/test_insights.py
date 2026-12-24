@@ -86,13 +86,18 @@ class PowerSources(unittest.TestCase):
         d["activities"] = [ride("a", ago(9), **giant), ride("b", ago(8), trainer=True, power_meter="BKOOL 1", **steady),
                            ride("c", ago(7), trainer=True, **giant), ride("d", ago(6), **dict(giant, icu_power_hr_z2_mins=19))]
         got = {k: [p[2]["id"] for p in v] for k, v in ins.ride_efficiency(season(d)).items()}
-        self.assertEqual(got, {"Giant meter": ["a"], "BKOOL trainer": ["b"]})
+        self.assertEqual(got, {"Giant meter": ["a", "c"], "BKOOL trainer": ["b"]})
 
-    def test_best_power_keeps_indoor_and_outdoor_apart(self):
-        s = with_power([("o", ago(9), {"300": 250}), ("i", ago(5), {"300": 300})], ride("o", ago(9)), ride("i", ago(5), trainer=True))
-        self.assertEqual(ins.power_best(s)[300][0], 250)
-        self.assertEqual(ins.power_best(s, indoor=True)[300][0], 300)
-        self.assertEqual(ins.power_best(s, since=ago(8)), {})
+    def test_only_the_giant_meter_counts_in_records(self):
+        efforts = [("road", ago(9), {"300": 250}), ("giant", ago(7), {"300": 260}), ("bkool", ago(5), {"300": 300}), ("hr", ago(4), {"300": 999})]
+        s = with_power(efforts, ride("road", ago(9), watts=200, power_meter="GIANT 1"), ride("giant", ago(7), watts=200, trainer=True, power_meter="GIANT 1"),
+                       ride("bkool", ago(5), watts=200, trainer=True, power_meter="BKOOL 1"), ride("hr", ago(4)))
+        self.assertEqual(ins.power_best(s)[300], (260, ago(7), "giant"))
+        self.assertEqual(ins.power_best(s, reference=True)[300], (300, ago(5), "bkool"))
+        self.assertEqual(ins.monthly_best(s, 300, reference=True), [[ago(5), 300]])
+        self.assertEqual(max(w for _, w in ins.monthly_best(s, 300)), 260)
+        self.assertNotIn("power records", " ".join(f[1] for f in ins.findings(s) if "300" in f[1]))
+        self.assertEqual(ins.power_best(s, since=ago(6)), {})
 
 
 class Running(unittest.TestCase):

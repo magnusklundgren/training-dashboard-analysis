@@ -32,6 +32,15 @@ def meter(a):
     return name.title() or "Unknown source"
 
 
+def trusted(a):
+    """Real watts: the Giant meter, on the road or on the trainer. It is the only meter used outdoors.
+
+    The BKOOL trainer does not calibrate properly and reads too low on some days and too high on others, so no factor
+    can correct it. Trainer watts are only a reference for other indoor rides.
+    """
+    return bool(meter(a)) and (meter(a) == "Giant meter" or not is_indoor(a))
+
+
 def date(a):
     return a["start_date_local"][:10]
 
@@ -148,8 +157,8 @@ def run_plan(s, growth):
 def intensity(a):
     """Seconds easy, moderate and hard, or None.
 
-    Outdoor rides use power zones. Everything else uses heart rate, because indoor watts were scored
-    against the outdoor FTP. Zones were redefined several times, so they are grouped by their upper limit
+    Outdoor rides use power zones. Everything else uses heart rate, because trainer watts
+    are unreliable and the FTP setting used for indoor rides has changed. Zones were redefined several times, so they are grouped by their upper limit
     against threshold heart rate: up to 91% is easy, up to 100% moderate.
     """
     out = [0, 0, 0]
@@ -180,12 +189,12 @@ def weekly_intensity(s):
 
 # ---- best efforts --------------------------------------------------------------------------
 
-def power_best(s, since=None, until=None, indoor=False):
-    """{seconds: (watts, date, activity id)}, for the Giant meter outdoors or all indoor sources."""
+def power_best(s, since=None, until=None, reference=False):
+    """{seconds: (watts, date, activity id)} from trusted watts, or from the indoor reference watts."""
     out = {}
     for c in s.raw["power"]:
         a, d = s.by_id.get(str(c["id"])), c["start_date_local"][:10]
-        if not a or is_indoor(a) != indoor or (since and d < since) or (until and d >= until):
+        if not a or not meter(a) or trusted(a) == reference or (since and d < since) or (until and d >= until):
             continue
         for k, w in c["best"].items():
             if w > out.get(int(k), (0,))[0]:
@@ -221,17 +230,22 @@ def predictions(s, days=90):
 # ---- efficiency ----------------------------------------------------------------------------
 
 def ride_efficiency(s, minutes=20):
-    """{power source: [[date, watts per heartbeat in zone 2, activity]]}, rides with enough steady time only.
-
-    The Giant meter is also used on the trainer now and then. Those rides are left out of its outdoor trend.
-    """
+    """{power source: [[date, watts per heartbeat in zone 2, activity]]}, rides with enough steady time only."""
     out = defaultdict(list)
     for a in s.acts:
-        if meter(a) == "Giant meter" and is_indoor(a):
-            continue
         if sport(a) == "Ride" and a.get("icu_power_hr_z2") and (a.get("icu_power_hr_z2_mins") or 0) >= minutes:
             out[meter(a)].append([date(a), round(a["icu_power_hr_z2"], 2), a])
     return out
+
+
+def monthly_best(s, secs, reference=False):
+    """[date, watts] of the best effort of each month"""
+    best = {}
+    for c in s.raw["power"]:
+        a, w, d = s.by_id.get(str(c["id"])), c["best"].get(str(secs)), c["start_date_local"][:10]
+        if a and w and meter(a) and trusted(a) != reference and w > best.get(d[:7], (d, 0))[1]:
+            best[d[:7]] = (d, w)
+    return [list(best[m]) for m in sorted(best)]
 
 
 def drift(s, minutes=60):
@@ -366,10 +380,10 @@ def findings(s):
     recent, before = power_best(s, since=ago(42)), power_best(s, until=ago(42))
     new = [f"{duration(k)} at {v[0]} W" for k, v in recent.items() if before.get(k) and v[0] > before[k][0]]
     if new:
-        out.append(("up", f"New outdoor power records in the last six weeks: {', '.join(new[:4])}.", "cycling"))
+        out.append(("up", f"New power records in the last six weeks: {', '.join(new[:4])}.", "cycling"))
     eff = ride_efficiency(s)
     for name, pts in eff.items():
-        if len(pts) >= 13 and pts[-1][0] >= ago(60):
+        if trusted(pts[-1][2]) and len(pts) >= 13 and pts[-1][0] >= ago(60):
             ch = (st.median(p[1] for p in pts[-5:]) / st.median(p[1] for p in pts[-13:-5]) - 1) * 100
             if abs(ch) >= 3:
                 out.append(("up" if ch > 0 else "down", f"Watts per heartbeat on the {name} are {'up' if ch > 0 else 'down'} {abs(ch):.0f}% "
