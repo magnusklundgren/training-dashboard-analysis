@@ -23,4 +23,4 @@ extend-exclude = ["build.py", "fetch.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "I"]
-ignore = ["E501", "E731", "B905"]  # long text lines, small named lambdas, zip on purpose
+ignore = ["E501", "E731", "B905", "B008"]  # FastAPI forms, long text lines, small named lambdas, zip on purpose

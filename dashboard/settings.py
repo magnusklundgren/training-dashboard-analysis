@@ -29,6 +29,7 @@ class Settings:
     config: dict
     sync_hours: float = 3
     secure_cookie: bool = False
+    live: bool = True  # tests turn this off to use the last synced day as today
 
     @property
     def database(self):

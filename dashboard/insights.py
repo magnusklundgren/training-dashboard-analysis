@@ -139,9 +139,9 @@ def load_plan(s, target, weeks):
     return dict(points=pts, end=round(fit[-1]), rise=round(rise, 1), date=end)
 
 
-def run_plan(s, growth):
-    """Weekly distance towards the last step in config.json. Every fourth week holds steady."""
-    km, goal = s.cfg["run_start_km_per_week"], s.cfg["run_steps_km_per_week"][-1]
+def run_plan(s, growth, start=None):
+    """Weekly distance from `start` towards the last step in config.json. Every fourth week holds steady."""
+    km, goal = start or s.cfg["run_start_km_per_week"], s.cfg["run_steps_km_per_week"][-1]
     w, i = monday(s.today), 0
     out = [[w.isoformat(), km]]
     while km < goal["km"] and i < 40:

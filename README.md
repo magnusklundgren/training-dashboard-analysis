@@ -1,13 +1,13 @@
 # Training dashboard
 
-A private, self-hosted dashboard for training and health, built on data from [Intervals.icu](https://intervals.icu). It only reads from Intervals.icu and never changes anything there.
+A private, self-hosted dashboard for training and health, built on data from [Intervals.icu](https://intervals.icu). It only reads from Intervals.icu and never changes anything there. Pain scores and limits entered in the app stay in its own database.
 
 | Page | Shows |
 |---|---|
 | Today | What stands out right now, warning signs, form, what is planned and where fitness is heading |
 | Fitness | Fitness, fatigue, form, ramp rate, load and hours by sport, intensity, monotony, and a "what if" planner |
 | Cycling | Road to the FTP goal, power curve, watts per heartbeat, heart rate drift, volume, zones and records |
-| Running | Weekly distance, heart rate, pace against heart rate, best efforts, race predictions, running form, and a planner |
+| Running | Weekly distance, heart rate, pace against heart rate, best efforts, race predictions, running form, and a mileage builder with a pain check |
 | Strength | Sessions per week, weight lifted and time |
 | Health | HRV, resting heart rate and sleep against your usual range, and how they react to training |
 | History | A calendar of every day, this season against last, records, and month by month |
@@ -54,12 +54,14 @@ uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
 | `dashboard/store.py` | SQLite. A sync is saved completely or not at all, so a failed one leaves the old data |
 | `dashboard/calc.py` | Rules carried over from the first version |
 | `dashboard/insights.py` | Everything added since |
+| `dashboard/builder.py` | How far to run this week. The rules are listed at the top |
 | `dashboard/pages.py` | What each page shows, as plain data |
 | `dashboard/web.py` | Login and pages |
 | `dashboard/static/charts.js` | Draws the charts, without a library. HTMX (0BSD licence) is included, so the browser loads nothing from elsewhere |
 
 Choices worth knowing:
 
+- The mileage builder starts from what was actually run, never from the calendar, and never adds missed distance later. Nothing increases until you have approved a growth rate and filled in the pain check. Warning signs of a serious injury give no numbers at all, only "stop running and see a physio or doctor".
 - Sessions that Intervals.icu can't share, because they came from Strava, are shown as unknown. They never count as rest or as missed.
 - The Giant power meter, used on the road, is the truth. Trainer watts (BKOOL, also with MyWhoosh) are an indoor reference only: they are marked as such, never converted, and never count in records, the power curve or "What stands out". The rule is `trusted()` in `insights.py`.
 - Indoor rides are sorted into easy, moderate and hard by heart rate, because trainer watts are unreliable and the FTP setting for indoor rides has changed.

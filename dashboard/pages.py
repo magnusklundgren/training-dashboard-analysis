@@ -116,7 +116,7 @@ def fitness_chart(s, start, how=True):
 
 # ---- pages ---------------------------------------------------------------------------------
 
-def today(s, span):
+def today(s, span, plan=None, notes=None):
     week = dt.timedelta(7)
     loads, hours = ins.daily_load(s), ins.weekly(s, lambda a: a["moving_time"] / 3600)
     last7 = [a for a in s.acts if day(ins.date(a)) > s.today - week]
@@ -147,6 +147,7 @@ def today(s, span):
     return dict(title="Today", intro=f"{s.today:%A} {s.today.day} {s.today:%B %Y}", tiles=tiles, groups=[
         group("", dict(kind="findings", title="What stands out", items=ins.findings(s)[:8]), dict(kind="checks", title="Warning signs", items=sorted(
             s.checks, key=lambda c: ("watch", "none", "ok").index(c["state"])))),
+        group("", dict(kind="builder", title="Running this week", plan=plan, wide=True, short=True)) if plan else group(""),
         group("Where you are heading", fitness_chart(s, start, how=False),
               dict(kind="list", title="Coming up", items=[(nice(day(x["d"])), x["name"]) for x in s.upcoming], empty="Nothing planned for the next 14 days."),
               plot("Load per day", "The last six weeks", [bars("Load", daily)], day_bars=True)),
@@ -257,7 +258,7 @@ def cell(best):
     return [(f"{best[0]} W", f"/activities/{best[2]}"), f"{nice(day(best[1]))} {best[1][:4]}"] if best else ["–", "–"]
 
 
-def running(s, span):
+def running(s, span, plan=None, notes=None):
     start = since(s, span)
     cap, step = s.cfg["easy_hr_cap"], s.cfg["run_steps_km_per_week"][-1]
     runs = [r for r in s.runs if r["d"] >= start]
@@ -286,10 +287,14 @@ def running(s, span):
                                                                  dots("Record at the time", [[x[0], x[1]] for x in b if x[3]], "s2")], fmt="time", invert=True)
                for name, m in (("1 km", 1000), ("3 km", 3000), ("5 km", 5000), ("10 km", 10000)) if len(b := cut(ins.run_best(s, m), start)) > 1]
     return dict(title="Running", intro="Weekly distance and how your body takes it matter more here than fitness points.", tiles=tiles, groups=[
+        group("Mileage builder", dict(kind="builder", title="How far to run", plan=plan, wide=True), dict(kind="pain", title="Pain check", plan=plan, notes=notes),
+              dict(kind="limits", title="Your limits", plan=plan)) if plan else group(""),
         group("Volume", plot("Distance per week", "km, weeks starting Monday", [bars("Recorded", [[w["d"], w["km"]] for w in weeks], "s2"),
                                                                               bars("Hidden Strava runs, at least", [[w["d"], w["hidden"]] for w in weeks], "s4")],
                              refs=[dict(v=step["km"], label=step["label"])], week_bars=True, wide=True),
               plot("Longest run per week", "km", [bars("Longest run", per(lambda r: max((x["km"] for x in r), default=0)), "s2")], week_bars=True),
+              plot("Runs per week", "", [bars("Runs", per(len), "s2")], week_bars=True, whole=True),
+              pain_chart(notes or {}, start),
               plot("Minutes per week", "All runs", [bars("Minutes", per(lambda r: sum(x["min"] for x in r)), "s2")], week_bars=True)),
         group("Effort", plot("Average heart rate per run", "bpm", [dots("Doubtful reading", [[r["d"], r["hr"], f"{r['km']} km"] for r in runs if r["hr"] and not r["ok"]], "mute", ring=True),
                                                                    dots("Usable reading", [[r["d"], r["hr"], f"{r['km']} km at {mmss(r['pace'])}/km"] for r in good if r["pace"]], "s2")],
@@ -308,6 +313,12 @@ def running(s, span):
               plot("Step length", "metres", [dots("Step length", form("average_stride", 2), "s2")]),
               plot("Vertical ratio", "Bounce as percent of step length, lower is more economical", [dots("Vertical ratio", form("average_vertical_ratio", 1), "s2")]),
               note="All four change with pace, so compare runs of about the same speed.", folded=True)])
+
+
+def pain_chart(notes, start):
+    here = {d: n for d, n in notes.items() if d >= start}
+    return plot("Pain", "Out of 10, by run", [dots("During the run", [[d, n["during"], "building" if n["building"] else None] for d, n in here.items()], "s2"),
+                                              dots("The morning after", [[d, n["morning"]] for d, n in here.items()], "s1")], y0=0, whole=True, pad=1)
 
 
 def clock(secs):
