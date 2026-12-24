@@ -35,6 +35,7 @@ Open `http://<BIND_ADDRESS>:8000` and log in. The first sync takes about a minut
 - **Status:** `/health` answers without login, and shows only that the app runs and has synced at least once.
 - **Backup:** `docker compose exec dashboard python -m dashboard backup` makes a safe copy in the volume, under `/data/backups/`, while the app runs. Copy it out with `docker compose cp dashboard:/data/backups ./`.
 - **Coach notes** (optional): mount a folder and set `COACH_LOG` to a `log.md` in it. Lines like `2026-12-01 | body | tired legs` appear on the front page.
+- **For a coach** (optional): `docker compose exec dashboard python -m dashboard coach` prints the pain checks, limits, gym sets and suggestions as Markdown. It only reads.
 
 ## Run it on a laptop
 
@@ -44,7 +45,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
 ```
 
-`sync` and `backup` work in the same way as `serve`. Without a key in `.env`, the app looks for an "Intervals" server in the Claude Desktop config. The database is in `data/`.
+`sync`, `backup` and `coach` work in the same way as `serve`. Without a key in `.env`, the app looks for an "Intervals" server in the Claude Desktop config. The database is in `data/`.
 
 ## How it works
 
@@ -56,6 +57,7 @@ uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
 | `dashboard/insights.py` | Everything added since |
 | `dashboard/builder.py` | How far to run this week. The rules are listed at the top |
 | `dashboard/strength.py` | What to lift next. The rules are listed at the top |
+| `dashboard/coach.py` | The same advice as a page of Markdown, for a training coach |
 | `dashboard/pages.py` | What each page shows, as plain data |
 | `dashboard/web.py` | Login and pages |
 | `dashboard/static/charts.js` | Draws the charts, without a library. HTMX (0BSD licence) is included, so the browser loads nothing from elsewhere |
