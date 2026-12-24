@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% import "macros.html" as m %}
+{% block title %}{{ page.title }} · Training{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ page.title }}</h1><p class="intro">{{ page.intro }}{% if page.link %} · <a href="{{ page.link }}" rel="noreferrer">Open in Intervals.icu</a>{% endif %}</p></div>
+{% if span %}<div class="ranges" role="group" aria-label="Time range">{% for key, name in ranges %}<a href="?range={{ key }}"{% if key == span %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</div>{% endif %}</div>
+{% if note %}<p class="status bad">{{ note }}</p>{% endif %}
+{% if page.tiles %}<div class="tiles">{% for t in page.tiles %}<{{ 'a href="%s"'|format(t.href)|safe if t.href else 'div' }} class="card tile"><h3>{{ t.label }}</h3><b>{{ t.value }}</b><span class="sub">{{ t.note }}</span>{% if t.spark %}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d="{{ t.spark }}"/></svg>{% endif %}</{{ 'a' if t.href else 'div' }}>{% endfor %}</div>{% endif %}
+{% for g in page.groups if g.cards %}
+{% if g.folded %}<details class="more"><summary><h2>{{ g.title }}</h2></summary>{% elif g.title %}<h2>{{ g.title }}</h2>{% endif %}
+{% if g.note %}<p class="intro">{{ g.note }}</p>{% endif %}
+<div class="grid">{% for c in g.cards %}{{ m.card(c, syncs) }}{% endfor %}</div>
+{% if g.folded %}</details>{% endif %}
+{% endfor %}
+{% endblock %}

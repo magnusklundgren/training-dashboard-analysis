@@ -1,0 +1,3 @@
+{% import "macros.html" as m %}<p class="sub">{{ total }} session{{ "" if total == 1 else "s" }}{% if total > limit %}, the latest {{ limit }} shown{% endif %}</p>
+{{ m.grid(head, rows) }}
+{% if total > limit %}<button class="quiet" hx-get="/activities?kind={{ kind|urlencode }}&text={{ text|urlencode }}&limit=5000" hx-target="#rows">Show all</button>{% endif %}

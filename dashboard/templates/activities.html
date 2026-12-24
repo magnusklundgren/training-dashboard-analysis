@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Activities · Training{% endblock %}
+{% block main %}<h1>Activities</h1><p class="intro">Open a session for its curves, best efforts and similar sessions.</p>
+<form class="filters" action="/activities" hx-get="/activities" hx-target="#rows" hx-trigger="input delay:250ms, submit">
+<label>Type <select name="kind">{% for k, n in (("", "All"), ("Ride", "Rides"), ("Run", "Runs"), ("Gym", "Gym"), ("Other", "Other"), ("Unknown", "Unknown")) %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label>Name <input type="search" name="text" value="{{ text }}" placeholder="VO2, long run…"></label></form>
+<section class="card" id="rows">{% include "rows.html" %}</section>{% endblock %}

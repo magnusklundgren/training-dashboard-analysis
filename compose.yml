@@ -1,0 +1,17 @@
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Only this address can be reached. Set it to the server's VPN address in .env.
+      - "${BIND_ADDRESS:-127.0.0.1}:${PUBLIC_PORT:-8000}:8000"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:
