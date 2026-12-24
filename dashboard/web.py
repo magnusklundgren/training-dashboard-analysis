@@ -7,15 +7,15 @@ import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import insights, pages
+from . import builder, insights, pages
 from .calc import Season
-from .store import Store
+from .store import Store, precise
 from .sync import Client, Syncer, SyncError
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -127,17 +127,53 @@ def create(settings, syncer=None):
         except ValueError:
             return default
 
+    def running_plan(s):
+        return builder.overview(s, store.pain(), store.prefs(), dt.date.today() if settings.live else s.today)
+
+    def back():
+        return RedirectResponse("/running#builder", 303)
+
+    @app.post("/pain")
+    def pain(day: dt.date = Form(), during: str = Form(""), morning: str = Form(""), building: bool = Form(False), flags: list[str] = Form([])):
+        score = lambda v: None if v == "" else int(v) if v in map(str, range(11)) else bad()
+        today = dt.date.today()
+
+        def bad():
+            raise HTTPException(422, "Scores go from 0 to 10.")
+        if not today - dt.timedelta(60) <= day <= today:
+            raise HTTPException(422, "Pick a day in the last 60 days.")
+        # The morning after a run today is tomorrow, so it can't be answered yet.
+        store.save_pain(day.isoformat(), score(during), building, score(morning) if day < today else None, [k for k, _ in builder.FLAGS if k in flags])
+        return back()
+
+    @app.post("/limits")
+    def limits(growth: int = Form(), pain: int = Form(), runs: int = Form(), km: float = Form()):
+        if not (builder.GROWTH[0] <= growth <= builder.GROWTH[1] and 0 <= pain <= 2 and 1 <= runs <= 7 and 1 <= km <= 42.2):
+            raise HTTPException(422, "One of the limits is out of range.")
+        store.save_prefs(growth=growth, pain=pain, runs=runs, km=round(km, 1))
+        return back()
+
+    @app.post("/cleared")
+    def cleared(sure: bool = Form(False)):
+        if sure:
+            store.save_prefs(cleared=precise())
+        return back()
+
     @app.get("/plan/{which}", response_class=HTMLResponse)
-    def plan(request: Request, which: str, target: str = "", weeks: str = "12", growth: str = "8"):
+    def plan(request: Request, which: str, target: str = "", weeks: str = "12", growth: str = ""):
         s = season()
         if not s or which not in ("load", "run") or (which == "load" and not s.ctl):
             return Response(status_code=404)
         if which == "run":
-            g = number(growth, 4, 10, 8)
-            p = insights.run_plan(s, g)
+            g = number(growth, *builder.GROWTH, store.prefs().get("growth") or builder.PROPOSED)
+            now = running_plan(s)["now"]
+            if now["state"] == "stop":
+                return HTMLResponse(f"<p>{builder.STOP} There is no plan until then.</p>")
+            start = now["base"] or settings.config["run_start_km_per_week"]
+            p = insights.run_plan(s, g, start)
             card = pages.plot("Planned distance per week", "", [pages.bars("km, if every step goes well", p["points"], "s2")], week_bars=True,
                               refs=[dict(v=p["goal"]["km"], label=p["goal"]["label"])])
-            return templates.TemplateResponse(request, "plan.html", dict(which=which, growth=g, plan=p, card=card, start=settings.config["run_start_km_per_week"]))
+            return templates.TemplateResponse(request, "plan.html", dict(which=which, growth=g, plan=p, card=card, start=start))
         recent, top = s.plan["recent"], max(100, s.plan["max"])
         t, w = number(target, 50, top, min(top, max(75, round(recent * 2 / 25) * 25))), number(weeks, 4, 20, 12)
         p = insights.load_plan(s, t, w)
@@ -181,6 +217,7 @@ def create(settings, syncer=None):
         span, s = request.session.get("range", "182"), season()
         if not s:
             return show(request, "message.html", current=name, title="No data yet", text="The first sync can take a minute. If it fails, the reason is shown at the top.")
-        return show(request, "page.html", current=name, page=pages.PAGES[name](s, span), span=span if name in pages.RANGED else None, syncs=store.history())
+        extra = (running_plan(s), store.pain()) if name in ("today", "running") else ()
+        return show(request, "page.html", current=name, page=pages.PAGES[name](s, span, *extra), span=span if name in pages.RANGED else None, syncs=store.history())
 
     return app

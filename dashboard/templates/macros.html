@@ -1,8 +1,18 @@
 {% macro value(c) %}{% if c is string or c is number %}{{ c }}{% else %}<a href="{{ c[1] }}">{{ c[0] }}</a>{% endif %}{% endmacro %}
 {% macro grid(head, rows) %}<div class="scroll" tabindex="0"><table><thead><tr>{% for h in head %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in rows %}<tr>{% for c in r %}<td{% if c is string and c|length > 34 %} class="long"{% endif %}>{{ value(c) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endmacro %}
 {% macro chart(spec) %}<figure class="chart"><script type="application/json">{{ spec|tojson }}</script></figure>{% endmacro %}
+{% macro advice(p, name, short) %}
+{% set word = {"stop": "Stop", "ask": "Tell me first", "restart": "Start again gently", "reduce": "Less this time", "hold": "Hold", "build": "Build"}[p.state] %}
+<div class="advice"><p><span class="state {{ {"build": "ok", "restart": "ok", "stop": "stop", "reduce": "watch"}.get(p.state, "none") }}"><i aria-hidden="true">{{ {"build": "✓", "restart": "✓", "stop": "!", "reduce": "!", "ask": "?"}.get(p.state, "=") }}</i>{{ word }}</span> <span class="sub">{{ name }}, from Monday {{ p.week.day }} {{ p.week.strftime("%B") }}</span></p>
+{% if p.state == "stop" %}<p class="big">Stop running and see a physio or doctor.</p>
+{% elif p.runs %}<p class="big">{% if p.state == "ask" %}No more than {% endif %}{{ p.runs|length }} × {{ p.runs[0] }} km</p><p>{{ p.total }} km in all{% if p.minutes %}, about {{ p.minutes }} minutes{% endif %}, every run easy.{% if p.left %} Done so far: {{ p.left.done }} km. {% if p.left.runs %}Left: {{ p.left.runs|length }} × {{ p.left.runs[0] }} km.{% else %}That is enough for this week.{% endif %}{% endif %}</p>{% endif %}
+{% if p.why %}<ul class="why">{% for x in p.why %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+{% if p.note %}<p>{{ p.note }}</p>{% endif %}
+{% if p.before and not short %}<p class="sub">Finished weeks before it, newest first: {{ p.before|join(", ") }} km. The start is {{ p.base }} km, the lower of the two-week and four-week averages.</p>{% endif %}</div>
+{% endmacro %}
+{% macro scale(name, label, value) %}<fieldset class="scale"><legend>{{ label }}</legend><div>{% for v in [""] + range(11)|list %}<label><input type="radio" name="{{ name }}" value="{{ v }}"{% if (value is none and v == "") or (value is not none and v == value) %} checked{% endif %}><span>{{ "–" if v == "" else v }}</span></label>{% endfor %}</div></fieldset>{% endmacro %}
 {% macro card(c, syncs) %}
-<section class="card{% if c.wide %} wide{% endif %}">
+<section class="card{% if c.wide %} wide{% endif %}"{% if c.kind == "builder" %} id="builder"{% endif %}>
  <header><h3>{{ c.title }}</h3>{% if c.how %}<details class="how"><summary aria-label="What does {{ c.title }} mean?">?</summary><p>{{ c.how }}</p></details>{% endif %}</header>
  {% if c.sub %}<p class="sub">{{ c.sub }}</p>{% endif %}
  {% if c.kind == "plot" %}{% if c.spec %}{{ chart(c.spec) }}{% else %}<p class="empty">Nothing recorded in this range.</p>{% endif %}
@@ -11,5 +21,22 @@
  {% elif c.kind == "findings" %}<ul class="list">{% for kind, text, page in c['items'] %}<li><span class="mark {{ kind }}" aria-hidden="true">{{ {"up": "↗", "down": "↘", "info": "·"}[kind] }}</span><a class="plain" href="/{{ page }}">{{ text }}</a></li>{% else %}<li>Nothing unusual.</li>{% endfor %}</ul>
  {% elif c.kind == "checks" %}<ul class="list">{% for x in c['items'] %}<li><span class="state {{ x.state }}"><i aria-hidden="true">{{ {"watch": "!", "none": "?", "ok": "✓"}[x.state] }}</i>{{ {"watch": "Watch", "none": "No data", "ok": "Fine"}[x.state] }}</span><span><b>{{ x.name }}</b><br><span class="sub">{{ x.text }}</span></span></li>{% endfor %}</ul>
  {% elif c.kind == "syncs" %}<ul class="list">{% for x in syncs %}<li><span class="when">{{ x.at.replace("T", " ")[:16] }}</span><span>{{ "" if x.ok else "Failed: " }}{{ x.note }}{{ " (everything)" if x.full }}</span></li>{% endfor %}</ul>
+ {% elif c.kind == "builder" %}{{ advice(c.plan.now, "This week", c.short) }}{% if c.plan.next %}{{ advice(c.plan.next, "Next week", c.short) }}{% elif not c.short and c.plan.now.state != "stop" %}<p class="sub">Next week is worked out on Sunday, from what you really run. Distance you miss is never added later.</p>{% endif %}
+  {% if c.short %}<p><a href="/running#pain">Fill in the pain check</a></p>{% elif c.plan.now.state == "stop" %}<form method="post" action="/cleared" class="cleared"><label><input type="checkbox" name="sure" value="true" required> A physio or doctor has said I can run again</label><button>Clear</button></form>{% endif %}
+ {% elif c.kind == "pain" %}<div id="pain">{% for d, label, km in c.plan.dates %}{% set n = c.notes.get(d) %}{% set done = n and n.during is not none and (n.morning is not none or loop.first and label.startswith("Today")) %}
+  <details class="day"{% if d == c.plan.latest and not done %} open{% endif %}><summary>{{ label }}{% if km %}, {{ km }}{% else %}, no run synced{% endif %} <span class="sub">{% if n %}{{ "during " ~ n.during if n.during is not none else "during –" }}, {{ "morning after " ~ n.morning if n.morning is not none else "morning after –" }}{% elif km %}not filled in{% endif %}</span></summary>
+  <form method="post" action="/pain"><input type="hidden" name="day" value="{{ d }}">
+  {{ scale("during", "Worst pain during the run, 0 is none", n.during if n else none) }}
+  <label class="tick"><input type="checkbox" name="building" value="true"{% if n and n.building %} checked{% endif %}> It was building during the run</label>
+  {% if not label.startswith("Today") %}{{ scale("morning", "The morning after", n.morning if n else none) }}{% else %}<p class="sub">Answer the morning after tomorrow.</p>{% endif %}
+  <fieldset class="flags"><legend>Any pain like this? Leave empty if not.</legend>{% for k, name in (("spot", "On one bony spot"), ("hop", "When hopping"), ("night", "At night")) %}<label class="tick"><input type="checkbox" name="flags" value="{{ k }}"{% if n and k in n.flags %} checked{% endif %}> {{ name }}</label>{% endfor %}</fieldset>
+  <button>Save</button></form></details>{% endfor %}</div>
+ {% elif c.kind == "limits" %}<form method="post" action="/limits" class="limits">{% set p = c.plan.prefs %}
+  <p class="sub">{% if p.growth is none %}<b>Not approved yet.</b> Nothing increases until you save this. {{ c.plan.proposed }}% is a proposal.{% else %}Approved by you. Change it any time.{% endif %}</p>
+  <label>Growth per week, %<input type="number" name="growth" min="4" max="10" value="{{ p.growth or c.plan.proposed }}" required></label>
+  <label>Pain you accept during a run<select name="pain">{% for v, t in ((0, "0, wait until it's gone"), (1, "up to 1 of 10"), (2, "up to 2 of 10")) %}<option value="{{ v }}"{% if v == p.pain %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label>Most runs in a week<input type="number" name="runs" min="1" max="7" value="{{ p.runs }}" required></label>
+  <label>Longest run, km<input type="number" name="km" min="1" max="42" step="0.5" value="{{ p.km }}" required></label>
+  <button>{{ "Approve" if p.growth is none else "Save" }}</button><p class="sub">If a physio or doctor gave you a limit, enter theirs. The suggestion never goes over it.</p></form>
  {% elif c.kind == "planner" %}<div hx-get="/plan/{{ c.which }}" hx-trigger="load" hx-swap="innerHTML"><p class="empty">Loading…</p></div>{% endif %}
 </section>{% endmacro %}

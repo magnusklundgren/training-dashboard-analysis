@@ -11,11 +11,18 @@ CREATE TABLE IF NOT EXISTS docs (kind TEXT, id TEXT, day TEXT, body TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS docs_day ON docs (kind, day);
 CREATE TABLE IF NOT EXISTS streams (id TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS syncs (id INTEGER PRIMARY KEY, at TEXT NOT NULL, full INTEGER NOT NULL, ok INTEGER NOT NULL, note TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pain (day TEXT PRIMARY KEY, during INTEGER, building INTEGER NOT NULL, morning INTEGER, flags TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 
 def now():
     return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def precise():
+    """To the microsecond, so what came first is never in doubt."""
+    return dt.datetime.now().isoformat(timespec="microseconds")
 
 
 class Store:
@@ -79,6 +86,25 @@ class Store:
     def save_streams(self, id, streams):
         with self._open() as db:
             db.execute("INSERT OR REPLACE INTO streams VALUES (?, ?)", (id, json.dumps(streams)))
+
+    # Entered in the app. A sync never touches these two tables.
+
+    def pain(self):
+        with self._open() as db:
+            rows = db.execute("SELECT day, during, building, morning, flags, at FROM pain ORDER BY day").fetchall()
+        return {r[0]: dict(during=r[1], building=bool(r[2]), morning=r[3], flags=json.loads(r[4]), at=r[5]) for r in rows}
+
+    def save_pain(self, day, during, building, morning, flags):
+        with self._open() as db:
+            db.execute("INSERT OR REPLACE INTO pain VALUES (?, ?, ?, ?, ?, ?)", (day, during, int(building), morning, json.dumps(flags), precise()))
+
+    def prefs(self):
+        with self._open() as db:
+            return {k: json.loads(v) for k, v in db.execute("SELECT key, value FROM prefs")}
+
+    def save_prefs(self, **values):
+        with self._open() as db:
+            db.executemany("INSERT OR REPLACE INTO prefs VALUES (?, ?)", [(k, json.dumps(v)) for k, v in values.items()])
 
     def backup(self, target):
         """SQLite's own copy, which is safe while the app is running."""
