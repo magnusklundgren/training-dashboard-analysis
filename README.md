@@ -1,59 +1,82 @@
 # Training dashboard
 
-A personal dashboard for training and recovery, built from [Intervals.icu](https://intervals.icu) data into one self-contained HTML page.
+A private, self-hosted dashboard for training and health, built on data from [Intervals.icu](https://intervals.icu). It only reads from Intervals.icu and never changes anything there.
 
-It shows:
+| Page | Shows |
+|---|---|
+| Today | What stands out right now, warning signs, form, what is planned and where fitness is heading |
+| Fitness | Fitness, fatigue, form, ramp rate, load and hours by sport, intensity, monotony, and a "what if" planner |
+| Cycling | Road to the FTP goal, power curve, watts per heartbeat, heart rate drift, volume, zones and records |
+| Running | Weekly distance, heart rate, pace against heart rate, best efforts, race predictions, running form, and a planner |
+| Strength | Sessions per week, weight lifted and time |
+| Health | HRV, resting heart rate and sleep against your usual range, and how they react to training |
+| History | A calendar of every day, this season against last, records, and month by month |
+| Activities | Every session, with curves, best efforts and similar sessions |
+| Data | How far to trust the numbers, and the latest syncs |
 
-- **Warning signs:** heart rate variability (HRV), resting heart rate, sleep, weight and jumps in running volume, compared with my own usual range.
-- **Goals:** progress towards a cycling power target and a marathon time, with simple "what if" planners.
-- **Trends:** running, recovery, cycling and fitness, week by week and month by month.
-- **Data quality:** how many activities were duplicated, hidden or had doubtful heart rate.
+Every chart has a tooltip, works with the arrow keys and can be shown as a table. The question mark on a card explains it. The limits are rules of thumb for one person, not medical advice.
 
-The limits are rules of thumb for one person, not medical advice.
+## Run it on a server
 
-## Use
-
-Needs Python 3.9 or newer and nothing else.
+Needs Docker with Compose.
 
 ```sh
-export INTERVALS_API_KEY=...       # Intervals.icu, under Settings > Developer
-export INTERVALS_ATHLETE_ID=i12345
-./refresh.sh                       # fetch data, then build index.html
+git clone https://github.com/magnusklundgren/training-dashboard-analysis.git
+cd training-dashboard-analysis
+cp .env.example .env && chmod 600 .env   # then fill it in
+docker compose up -d
 ```
 
-Without those variables, `fetch.py` looks for an "Intervals" server in the Claude Desktop config.
+Open `http://<BIND_ADDRESS>:8000` and log in. The first sync takes about a minute.
+
+- **Access:** set `BIND_ADDRESS` to the server's VPN address. The login is a second lock, not a reason to put it on the internet.
+- **Goals and limits** are in `config.json`. Run `docker compose up -d --build` after changing it.
+- **Update:** `git pull && docker compose up -d --build`. The data is in a volume and stays.
+- **Status:** `/health` answers without login, and shows only that the app runs and has synced at least once.
+- **Backup:** `docker compose exec dashboard python -m dashboard backup` makes a safe copy in the volume, under `/data/backups/`, while the app runs. Copy it out with `docker compose cp dashboard:/data/backups ./`.
+- **Coach notes** (optional): mount a folder and set `COACH_LOG` to a `log.md` in it. Lines like `2026-12-01 | body | tired legs` appear on the front page.
+
+## Run it on a laptop
+
+Needs [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
+```
+
+`sync` and `backup` work in the same way as `serve`. Without a key in `.env`, the app looks for an "Intervals" server in the Claude Desktop config. The database is in `data/`.
+
+## How it works
 
 | File | Purpose |
 |---|---|
-| `fetch.py` | Downloads data to `data/`. It only reads from Intervals.icu. |
-| `build.py` | Computes everything and writes `index.html`. Works offline. |
-| `template.html` | Layout and charts |
-| `config.json` | Goals, heart rate limit and the dates from which data can be trusted |
+| `dashboard/sync.py` | Fetches the last 60 days every few hours, and everything once a week. GET requests only |
+| `dashboard/store.py` | SQLite. A sync is saved completely or not at all, so a failed one leaves the old data |
+| `dashboard/calc.py` | Rules carried over from the first version |
+| `dashboard/insights.py` | Everything added since |
+| `dashboard/pages.py` | What each page shows, as plain data |
+| `dashboard/web.py` | Login and pages |
+| `dashboard/static/charts.js` | Draws the charts, without a library. HTMX (0BSD licence) is included, so the browser loads nothing from elsewhere |
+
+Choices worth knowing:
+
+- Sessions that Intervals.icu can't share, because they came from Strava, are shown as unknown. They never count as rest or as missed.
+- Watts from different power meters are never put in the same trend.
+- Indoor rides are sorted into easy, moderate and hard by heart rate, because their watts were scored against the outdoor FTP.
+- Weight is only shown to notice unplanned loss. There are no targets for weight or calories, on purpose.
 
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests   # needs nothing installed
-python3 tests/reference.py check        # lists every number that changed
+uv run python -m unittest discover -s tests
 ```
 
-`tests/test_build.py` checks the rules with invented data and answers worked out by hand. `tests/reference/` holds one invented season as `input.json` and `expected.json`, for any future version in any language. `python3 tests/reference.py save-real` saves the same for your own data under `data/`, which git ignores, and `check` then compares both.
+They use invented data. `test_reference.py` checks that the new app gives the same numbers as the first version, on the season saved in `tests/reference/` and on your own data if you saved some with `python3 tests/reference.py save-real`.
 
-In your own data, a mean that differs by 0.1 can be rounding rather than an error: a value right on the edge, such as 7.35, rounds differently before and after Python 3.12, and may do so in other languages too.
+## The first version
 
-The planners in `template.html` run in the browser and are not covered.
-
-Known behaviour, kept as it is:
-
-- `build.py` stops with an error if there are no runs, fewer than two full weeks since the first run, no outdoor ride with power, no 20-minute outdoor power, no estimated FTP, or fewer than 42 days of wellness data.
-- "More than 2%" weight loss also triggers at exactly 2% for some weights, because of rounding (98 kg against 100 kg).
-- The weight text says "2 to 4 months earlier", but the rule uses 45 to 135 days.
-- The FTP note always says "300 W FTP", even if `config.json` has another goal.
-
-## Set up
-
-To use it for yourself, edit `config.json` first. `coaching_dir` can point to a folder with a `log.md`; lines like `2026-12-01 | body | tired legs` appear as notes.
+`fetch.py`, `build.py`, `template.html` and `refresh.sh` make the old one-page version. They stay until the new app has replaced it.
 
 ## Privacy
 
-`data/` and `index.html` contain health data and are ignored by git. Don't publish the built page.
+`data/`, `.env` and `index.html` are ignored by git. Don't publish them, the server's address or screenshots.

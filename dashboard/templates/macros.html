@@ -1,0 +1,15 @@
+{% macro value(c) %}{% if c is string or c is number %}{{ c }}{% else %}<a href="{{ c[1] }}">{{ c[0] }}</a>{% endif %}{% endmacro %}
+{% macro grid(head, rows) %}<div class="scroll" tabindex="0"><table><thead><tr>{% for h in head %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in rows %}<tr>{% for c in r %}<td{% if c is string and c|length > 34 %} class="long"{% endif %}>{{ value(c) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endmacro %}
+{% macro chart(spec) %}<figure class="chart"><script type="application/json">{{ spec|tojson }}</script></figure>{% endmacro %}
+{% macro card(c, syncs) %}
+<section class="card{% if c.wide %} wide{% endif %}">
+ <header><h3>{{ c.title }}</h3>{% if c.how %}<details class="how"><summary aria-label="What does {{ c.title }} mean?">?</summary><p>{{ c.how }}</p></details>{% endif %}</header>
+ {% if c.sub %}<p class="sub">{{ c.sub }}</p>{% endif %}
+ {% if c.kind == "plot" %}{% if c.spec %}{{ chart(c.spec) }}{% else %}<p class="empty">Nothing recorded in this range.</p>{% endif %}
+ {% elif c.kind == "table" %}{{ grid(c.head, c.rows) }}
+ {% elif c.kind == "list" %}{% if c['items'] %}<ul class="list">{% for when, text in c['items'] %}<li>{% if when %}<span class="when">{{ when }}</span>{% endif %}<span>{{ text }}</span></li>{% endfor %}</ul>{% else %}<p class="empty">{{ c.empty }}</p>{% endif %}
+ {% elif c.kind == "findings" %}<ul class="list">{% for kind, text, page in c['items'] %}<li><span class="mark {{ kind }}" aria-hidden="true">{{ {"up": "↗", "down": "↘", "info": "·"}[kind] }}</span><a class="plain" href="/{{ page }}">{{ text }}</a></li>{% else %}<li>Nothing unusual.</li>{% endfor %}</ul>
+ {% elif c.kind == "checks" %}<ul class="list">{% for x in c['items'] %}<li><span class="state {{ x.state }}"><i aria-hidden="true">{{ {"watch": "!", "none": "?", "ok": "✓"}[x.state] }}</i>{{ {"watch": "Watch", "none": "No data", "ok": "Fine"}[x.state] }}</span><span><b>{{ x.name }}</b><br><span class="sub">{{ x.text }}</span></span></li>{% endfor %}</ul>
+ {% elif c.kind == "syncs" %}<ul class="list">{% for x in syncs %}<li><span class="when">{{ x.at.replace("T", " ")[:16] }}</span><span>{{ "" if x.ok else "Failed: " }}{{ x.note }}{{ " (everything)" if x.full }}</span></li>{% endfor %}</ul>
+ {% elif c.kind == "planner" %}<div hx-get="/plan/{{ c.which }}" hx-trigger="load" hx-swap="innerHTML"><p class="empty">Loading…</p></div>{% endif %}
+</section>{% endmacro %}

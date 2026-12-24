@@ -1,5 +1,8 @@
-# Health data, refetched with refresh.sh
+# Health data
 data/
-# Built from the data by build.py
 index.html
+# Key and password
+.env
+.venv/
 __pycache__/
+.ruff_cache/

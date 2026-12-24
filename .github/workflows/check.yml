@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # The tests use only the standard library, so nothing is installed
   check:
     uses: magnusklundgren/ci/.github/workflows/python.yml@v1
     with:
+      install: -r pyproject.toml httpx
       test: python3 -m unittest discover -s tests

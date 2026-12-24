@@ -1,0 +1,4 @@
+<div id="status" class="status{% if status.error or status.old %} bad{% endif %}" role="status"{% if polling and status.running %} hx-get="/sync" hx-trigger="load delay:2s" hx-swap="outerHTML"{% endif %}>
+ <span>{% if status.running %}Syncing with Intervals.icu…{% elif status.when %}Synced {{ status.when }}{% else %}Not synced yet{% endif %}{% if status.error and not status.running %}. <strong>Last sync failed:</strong> {{ status.error }}{% if status.when %} Showing the older data.{% endif %}{% endif %}</span>
+ {% if not status.running %}<button class="quiet" hx-post="/sync" hx-target="#status" hx-swap="outerHTML">Sync now</button>{% endif %}
+</div>

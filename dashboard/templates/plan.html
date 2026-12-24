@@ -1,0 +1,11 @@
+{% import "macros.html" as m %}
+<form hx-get="/plan/{{ which }}" hx-trigger="change" hx-target="closest div" hx-swap="innerHTML" class="sliders">
+{% if which == "load" %}
+<label>Weekly load: <output>{{ target }}</output>{% if hours %} (about {{ "%.1f"|format(hours) }} h of outdoor riding)<br>{% endif %}<input type="range" name="target" min="50" max="{{ top }}" step="25" value="{{ target }}"></label>
+<label>Weeks to build up to it: <output>{{ weeks }}</output><input type="range" name="weeks" min="4" max="20" value="{{ weeks }}"></label>
+{% else %}
+<label>Weekly increase: <output>{{ growth }}%</output><input type="range" name="growth" min="4" max="10" value="{{ growth }}"></label>
+{% endif %}</form>
+{% if which == "load" %}<p aria-live="polite">Fitness would be <b>{{ plan.end }}</b> on {{ plan.date.day }} {{ plan.date.strftime("%B %Y") }}, against {{ "%.0f"|format(now) }} now and a peak of {{ "%.0f"|format(peak) }}. The fastest rise is {{ plan.rise }} a week, {{ "at or over your limit of 5 to 7" if plan.rise > 5 else "inside your limit of 5 to 7" }}. Your last four weeks averaged a load of {{ recent }}.</p>
+{% else %}<p aria-live="polite">About <b>{{ plan.weeks }} weeks</b>, starting from {{ start }} km a week, with every fourth week held steady. Only step up while nothing hurts.</p>{% endif %}
+{{ m.chart(card.spec) }}
