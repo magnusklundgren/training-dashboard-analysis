@@ -75,8 +75,9 @@ class Intensity(unittest.TestCase):
 
 class PowerSources(unittest.TestCase):
     def test_names(self):
-        for more, want in ((dict(power_meter="GIANT_MANUFACTURING_CO 1"), "Giant meter"), (dict(power_meter="BKOOL 22"), "BKOOL trainer"),
-                           (dict(device_name="MYWHOOSH 1"), "MyWhoosh"), ({}, "Unknown source")):
+        for more, want in ((dict(power_meter="GIANT_MANUFACTURING_CO 1"), "Giant meter"), ({}, "Unknown source"),
+                           (dict(trainer=True, power_meter="BKOOL 22"), "Trainer"), (dict(type="VirtualRide", device_name="MYWHOOSH 1"), "Trainer"),
+                           (dict(trainer=True, power_meter="GIANT_MANUFACTURING_CO 1"), "Trainer")):
             self.assertEqual(ins.meter(ride("a", ago(1), watts=200, **more)), want)
         self.assertIsNone(ins.meter(ride("a", ago(1))))
 
@@ -86,16 +87,16 @@ class PowerSources(unittest.TestCase):
         d["activities"] = [ride("a", ago(9), **giant), ride("b", ago(8), trainer=True, power_meter="BKOOL 1", **steady),
                            ride("c", ago(7), trainer=True, **giant), ride("d", ago(6), **dict(giant, icu_power_hr_z2_mins=19))]
         got = {k: [p[2]["id"] for p in v] for k, v in ins.ride_efficiency(season(d)).items()}
-        self.assertEqual(got, {"Giant meter": ["a", "c"], "BKOOL trainer": ["b"]})
+        self.assertEqual(got, {"Giant meter": ["a"], "Trainer": ["b", "c"]})
 
-    def test_only_the_giant_meter_counts_in_records(self):
-        efforts = [("road", ago(9), {"300": 250}), ("giant", ago(7), {"300": 260}), ("bkool", ago(5), {"300": 300}), ("hr", ago(4), {"300": 999})]
-        s = with_power(efforts, ride("road", ago(9), watts=200, power_meter="GIANT 1"), ride("giant", ago(7), watts=200, trainer=True, power_meter="GIANT 1"),
+    def test_only_watts_from_the_road_count_in_records(self):
+        efforts = [("road", ago(9), {"300": 250}), ("wrong label", ago(7), {"300": 260}), ("bkool", ago(5), {"300": 300}), ("hr", ago(4), {"300": 999})]
+        s = with_power(efforts, ride("road", ago(9), watts=200, power_meter="GIANT 1"), ride("wrong label", ago(7), watts=200, trainer=True, power_meter="GIANT 1"),
                        ride("bkool", ago(5), watts=200, trainer=True, power_meter="BKOOL 1"), ride("hr", ago(4)))
-        self.assertEqual(ins.power_best(s)[300], (260, ago(7), "giant"))
+        self.assertEqual(ins.power_best(s)[300], (250, ago(9), "road"))
         self.assertEqual(ins.power_best(s, reference=True)[300], (300, ago(5), "bkool"))
         self.assertEqual(ins.monthly_best(s, 300, reference=True), [[ago(5), 300]])
-        self.assertEqual(max(w for _, w in ins.monthly_best(s, 300)), 260)
+        self.assertEqual(max(w for _, w in ins.monthly_best(s, 300)), 250)
         self.assertNotIn("power records", " ".join(f[1] for f in ins.findings(s) if "300" in f[1]))
         self.assertEqual(ins.power_best(s, since=ago(6)), {})
 

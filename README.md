@@ -61,7 +61,7 @@ uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
 Choices worth knowing:
 
 - Sessions that Intervals.icu can't share, because they came from Strava, are shown as unknown. They never count as rest or as missed.
-- One power meter, the Giant, is the truth, on the road and on the trainer. Watts from the trainer itself (BKOOL, MyWhoosh) are an indoor reference only: they are marked as such, never converted, and never count in records, the power curve or "What stands out". The rule is `trusted()` in `insights.py`.
+- The Giant power meter, used on the road, is the truth. Trainer watts (BKOOL, also with MyWhoosh) are an indoor reference only: they are marked as such, never converted, and never count in records, the power curve or "What stands out". The rule is `trusted()` in `insights.py`.
 - Indoor rides are sorted into easy, moderate and hard by heart rate, because trainer watts are unreliable and the FTP setting for indoor rides has changed.
 - Weight is only shown to notice unplanned loss. There are no targets for weight or calories, on purpose.
 
