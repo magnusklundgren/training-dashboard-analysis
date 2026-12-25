@@ -8,6 +8,8 @@ The rules, first match wins:
   hold      pain over the limit, or building during the run. Also: no approved growth rate, or three rising weeks in a row.
   build     the approved growth rate on top of the recent average, up to the limits for runs and distance.
 No single run is longer than the longest one in the last two finished weeks, plus the growth rate when building.
+The ramp starts at `run_start` in config.json (2 x 3 km): build, hold and ask never suggest less, unless a limit is lower.
+Reduce and restart ignore that start, so pain or a break still brings the distance down from what was really run.
 It never looks at the calendar, and missed distance is never added to a later week.
 """
 import datetime as dt
@@ -103,7 +105,7 @@ def suggest(s, notes, prefs, today, target):
     tot = totals(s, target)
     base = baseline(tot)
     state, why = judge(s, notes, prefs, today, tot)
-    out = dict(state=state, why=why, week=target, before=tot, base=round(base, 1), runs=[], total=None, minutes=None, left=None, note=None)
+    out = dict(state=state, why=why, week=target, before=tot, base=round(base, 1), runs=[], total=None, minutes=None, left=None, note=None, start=False)
     if state == "stop":
         return out | dict(before=[], base=None)
     recent = [r for r in s.runs if target - dt.timedelta(28) <= day(r["d"]) < target]
@@ -118,6 +120,11 @@ def suggest(s, notes, prefs, today, target):
         change = dict(build=1 + (prefs["growth"] or 0) / 100, reduce=.8).get(state, 1)
         wanted, longest = base * change, max(r["km"] for r in recent if day(r["d"]) >= target - dt.timedelta(14)) if sum(tot[:2]) else base
         runs = split(min(top, wanted), prefs, longest * change)
+        first = s.cfg.get("run_start")
+        if first and state != "reduce":
+            start = [min(first["km"], prefs["km"])] * min(first["runs"], prefs["runs"])
+            if sum(runs) < sum(start):
+                runs, out["start"] = start, True
         if state == "build" and wanted >= top:
             out["note"] = f"You are at your limit of {prefs['runs']} × {prefs['km']:g} km. The next step is one more run a week, not longer ones. Raise the limit when your physio agrees."
     paces = [r["pace"] for r in recent if r["pace"]]

@@ -45,7 +45,7 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.data = pathlib.Path(tmp.name)
-        config = dict(scenario()["config"], coaching_dir=tmp.name)
+        config = dict(scenario()["config"], coaching_dir=tmp.name, run_start=dict(runs=2, km=3))
         (self.data / "log.md").write_text("2026-06-01 | body | <b>tired</b> legs\n")
         self.settings = Settings(self.data, PASSWORD, None, None, config)
         self.store, self.client = Store(self.settings.database), FakeClient()
@@ -140,6 +140,22 @@ class Web(Case):
         self.assertIn("&lt;b&gt;tired", b.get("/").text)
         self.assertIn("came from Strava", b.get("/activities/hidden1").text)
         self.assertEqual(b.get("/activities/nope").status_code, 404)
+
+    def test_ranges_and_season_start_are_remembered(self):
+        self.syncer.run(TODAY)
+        b = self.browser()
+        on = lambda path: re.findall(r'aria-current="true">([^<]+)</a>', b.get(path).text.split("<h1>")[1])
+        self.assertEqual(on("/history"), ["All time", "1 March"])
+        self.assertEqual(on("/fitness?range=ytd"), ["Year to date"])
+        self.assertEqual(on("/history"), ["All time", "1 March"])  # it has its own range
+        self.assertEqual(on("/history?range=season"), ["This season", "1 March"])
+        self.assertEqual(on("/history?season_start=04-01"), ["This season", "1 April"])
+        self.assertEqual(on("/history?season_start=01-01"), ["Year to date", "1 January"])
+        self.assertEqual(on("/history?range=x&season_start=x"), ["Year to date", "1 January"])
+
+    def test_the_load_plan_shows_the_past_too(self):
+        self.syncer.run(TODAY)
+        self.assertRegex(self.browser().get("/plan/load").text, r'"name": "Fitness", "pts": \[\[')
 
     def test_curves_are_fetched_once(self):
         self.syncer.run(TODAY)

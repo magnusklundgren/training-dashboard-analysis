@@ -42,7 +42,7 @@ def create(settings, syncer=None):
     app.state.syncer, app.state.store = syncer, store
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(nav=pages.NAV, sites=pages.SITES, ranges=pages.RANGES, version=int(max(f.stat().st_mtime for f in (HERE / "static").iterdir())))
+    templates.env.globals.update(nav=pages.NAV, sites=pages.SITES, season_starts=pages.SEASON_STARTS, version=int(max(f.stat().st_mtime for f in (HERE / "static").iterdir())))
     cache, failures = {}, defaultdict(list)
     gym = settings.config.get("gym") or dict(exercises={}, routines={})
 
@@ -219,7 +219,8 @@ def create(settings, syncer=None):
             now = running_plan(s)["now"]
             if now["state"] == "stop":
                 return HTMLResponse(f"<p>{builder.STOP} There is no plan until then.</p>")
-            start = now["base"] or settings.config["run_start_km_per_week"]
+            first = settings.config["run_start"]
+            start = max(now["base"] or 0, first["runs"] * first["km"])
             p = insights.run_plan(s, g, start)
             card = pages.plot("Planned distance per week", "", [pages.bars("km, if every step goes well", p["points"], "s2")], week_bars=True,
                               refs=[dict(v=p["goal"]["km"], label=p["goal"]["label"])])
@@ -227,7 +228,7 @@ def create(settings, syncer=None):
         recent, top = s.plan["recent"], max(100, s.plan["max"])
         t, w = number(target, 50, top, min(top, max(75, round(recent * 2 / 25) * 25))), number(weeks, 4, 20, 12)
         p = insights.load_plan(s, t, w)
-        past = pages.cut(s.ctl, (s.today - dt.timedelta(180)).isoformat())
+        past = pages.cut(s.ctl, pages.Window((s.today - dt.timedelta(180)).isoformat()))
         card = pages.plot("Projected fitness", "", [pages.line("Fitness", [x[:2] for x in past]), pages.line("Projected", p["points"], dash=True, end=True)], y0=0)
         return templates.TemplateResponse(request, "plan.html", dict(which=which, target=t, weeks=w, top=top, plan=p, card=card, recent=recent,
                                                                     hours=t / s.plan["perHour"] if s.plan["perHour"] else None, now=s.ctl[-1][1], peak=max(x[1] for x in s.ctl)))
@@ -260,15 +261,24 @@ def create(settings, syncer=None):
 
     @app.get("/", response_class=HTMLResponse)
     @app.get("/{name}", response_class=HTMLResponse)
-    def page(request: Request, name: str = "today", range: str = ""):
+    def page(request: Request, name: str = "today", range: str = "", season_start: str = ""):
         if name not in pages.PAGES:
             return show(request, "message.html", current=None, title="Not found", text="There is no such page.")
-        if range in dict(pages.RANGES):
-            request.session["range"] = range
-        span, s = request.session.get("range", "182"), season()
+        s, starts = season(), dict(pages.SEASON_STARTS)
+        if season_start in starts:
+            request.session["season_start"] = season_start
+        start = request.session.get("season_start") or settings.config.get("season_start")
+        start = start if start in starts else pages.SEASON
         if not s:
             return show(request, "message.html", current=name, title="No data yet", text="The first sync can take a minute. If it fails, the reason is shown at the top.")
-        extra = (running_plan(s), store.pain()) if name in ("today", "running") else (store.sets(), gym, store.prefs(), today(s).isoformat()) if name == "strength" else ()
-        return show(request, "page.html", current=name, page=pages.PAGES[name](s, span, *extra), span=span if name in pages.RANGED else None, syncs=store.history())
+        # History keeps its own range, because its calendar is best seen whole.
+        options, slot, usual = pages.ranges(s, start), *(("history_range", "all") if name == "history" else ("range", "182"))
+        if range in dict(options):
+            request.session[slot] = range
+        span = request.session.get(slot)
+        if span not in dict(options):  # "This season" is the same as the year to date from 1 January
+            span = "ytd" if span == "season" else usual
+        extra = (start,) if name == "history" else (running_plan(s), store.pain()) if name in ("today", "running") else (store.sets(), gym, store.prefs(), today(s).isoformat()) if name == "strength" else ()
+        return show(request, "page.html", current=name, page=pages.PAGES[name](s, pages.window(s, span, start), *extra), ranges=options, span=span if name in pages.RANGED else None, syncs=store.history())
 
     return app

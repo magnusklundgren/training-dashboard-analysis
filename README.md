@@ -10,9 +10,11 @@ A private, self-hosted dashboard for training and health, built on data from [In
 | Running | Weekly distance, heart rate, pace against heart rate, best efforts, race predictions, running form, and a mileage builder with a pain check |
 | Strength | Sessions per week, weight lifted and time |
 | Health | HRV, resting heart rate and sleep against your usual range, and how they react to training |
-| History | A calendar of every day, this season against last, records, and month by month |
+| History | A calendar of every day, this season against earlier ones, records, and month by month |
 | Activities | Every session, with curves, best efforts and similar sessions |
 | Data | How far to trust the numbers, and the latest syncs |
+
+Pages can show 3, 6 or 12 months, the year to date, this season, an earlier season or all time. A season starts on 1 March (`season_start` in `config.json`), and the History page can change that to 1 January, February or April.
 
 Every chart has a tooltip, works with the arrow keys and can be shown as a table. The question mark on a card explains it. The limits are rules of thumb for one person, not medical advice.
 
@@ -65,7 +67,7 @@ uv run --env-file .env python -m dashboard serve    # http://127.0.0.1:8000
 Choices worth knowing:
 
 - The strength log only suggests more when every set was done with good form and a rep left. Leg weights start out frozen, and calf work follows the pain check. Exercises and routines are in `config.json`.
-- The mileage builder starts from what was actually run, never from the calendar, and never adds missed distance later. Nothing increases until you have approved a growth rate and filled in the pain check. Warning signs of a serious injury give no numbers at all, only "stop running and see a physio or doctor".
+- The mileage builder starts at 2 × 3 km a week (`run_start` in `config.json`) or from what was actually run if that is more. After pain or a break it goes by what was run, never from the calendar, and never adds missed distance later. Nothing increases until you have approved a growth rate and filled in the pain check. Warning signs of a serious injury give no numbers at all, only "stop running and see a physio or doctor".
 - Sessions that Intervals.icu can't share, because they came from Strava, are shown as unknown. They never count as rest or as missed.
 - The Giant power meter, used on the road, is the truth. Trainer watts (BKOOL, also with MyWhoosh) are an indoor reference only: they are marked as such, never converted, and never count in records, the power curve or "What stands out". The rule is `trusted()` in `insights.py`.
 - Indoor rides are sorted into easy, moderate and hard by heart rate, because trainer watts are unreliable and the FTP setting for indoor rides has changed.

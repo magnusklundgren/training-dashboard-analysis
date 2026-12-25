@@ -139,9 +139,9 @@ def load_plan(s, target, weeks):
     return dict(points=pts, end=round(fit[-1]), rise=round(rise, 1), date=end)
 
 
-def run_plan(s, growth, start=None):
+def run_plan(s, growth, start):
     """Weekly distance from `start` towards the last step in config.json. Every fourth week holds steady."""
-    km, goal = start or s.cfg["run_start_km_per_week"], s.cfg["run_steps_km_per_week"][-1]
+    km, goal = start, s.cfg["run_steps_km_per_week"][-1]
     w, i = monday(s.today), 0
     out = [[w.isoformat(), km]]
     while km < goal["km"] and i < 40:
@@ -292,28 +292,43 @@ def by_weekday(points):
 
 # ---- history -------------------------------------------------------------------------------
 
-def seasons(s, start="06-01", value=lambda a: a["moving_time"] / 3600):
-    """Running total per season. Earlier seasons are moved onto this one's dates so they can be compared."""
-    def begins(d):
-        y = d.year if d.isoformat()[5:] >= start else d.year - 1
-        return dt.date(y, int(start[:2]), int(start[3:]))
-    current, out = begins(s.today), {}
+def season_begin(d, start):
+    """The first day of the season that `d` is in. start: "MM-DD"."""
+    return dt.date(d.year if d.isoformat()[5:] >= start else d.year - 1, int(start[:2]), int(start[3:]))
+
+
+def season_name(begin):
+    return str(begin.year) if (begin.month, begin.day) == (1, 1) else f"{begin.year}/{(begin.year + 1) % 100:02d}"
+
+
+def season_begins(s, start):
+    """The first day of every season with data, oldest first. The last one is this season."""
+    first = min((day(date(a)) for a in s.acts + s.hidden), default=s.today)
+    return [dt.date(y, int(start[:2]), int(start[3:])) for y in range(season_begin(first, start).year, season_begin(s.today, start).year + 1)]
+
+
+def seasons(s, start, value=lambda a: a["moving_time"] / 3600):
+    """Running total per season. Earlier seasons are moved onto this one's dates so they can be compared.
+    The oldest one starts at the first session, not at a zero from before there was any data."""
+    current, out = season_begin(s.today, start), {}
     per_day = defaultdict(float)
     for a in s.acts:
         per_day[day(date(a))] += value(a) or 0
     if not per_day:
         return {}
-    b = begins(min(per_day))
-    while b <= current:
+    first = min(per_day)
+    for b in season_begins(s, start):
         total, pts = 0, []
         for i in range(366):
             d = b + dt.timedelta(i)
-            if d > s.today or begins(d) != b:
+            if d > s.today or season_begin(d, start) != b:
                 break
+            if d < first:
+                continue
             total += per_day.get(d, 0)
             pts.append([(current + dt.timedelta(i)).isoformat(), round(total, 1)])
-        out[f"{b.year}/{(b.year + 1) % 100:02d}"] = pts
-        b = begins(b + dt.timedelta(370))
+        if pts:
+            out[season_name(b)] = pts
     return out
 
 

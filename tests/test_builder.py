@@ -121,6 +121,32 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.go(runs(13, 12, 11, 10))["state"], "hold")
         self.assertEqual(self.go(runs(13, 12, 12, 10))["state"], "build")
 
+    # ---- where the ramp starts
+
+    def test_the_ramp_starts_at_two_times_three(self):
+        s = runs(3, 7, 10, 14)  # an average of 5 km
+        s.cfg["run_start"] = dict(runs=2, km=3)
+        two = dict(runs=2, km=5.0)
+        for pain in ({}, dict(during=3), dict(morning=None)):  # build, hold, ask
+            p = self.go(s, self.last(s, **pain), **two)
+            self.assertEqual((p["runs"], p["total"], p["start"]), ([3, 3], 6, True))
+        self.assertEqual(self.go(s, runs=2, km=2.5)["runs"], [2.5, 2.5])  # a lower limit wins
+        self.assertEqual(self.go(runs(3, 5, 7, 9), runs=1, km=2.5)["runs"], [2.5])
+
+    def test_the_start_never_overrides_pain_or_a_break(self):
+        s = runs(3, 7, 10, 14)
+        s.cfg["run_start"] = dict(runs=2, km=3)
+        p = self.go(s, self.last(s, morning=1), runs=2, km=5.0)
+        self.assertEqual((p["state"], p["runs"], p["start"]), ("reduce", [2.0, 2.0], False))
+        rest = runs(0, 0, 10, 10)
+        rest.cfg["run_start"] = dict(runs=2, km=3)
+        self.assertEqual(self.go(rest)["runs"], [2.5])
+
+    def test_the_start_doesnt_hold_back_a_higher_average(self):
+        s = runs(10, 10, 10, 10)
+        s.cfg["run_start"] = dict(runs=2, km=3)
+        self.assertEqual((self.go(s)["total"], self.go(s)["start"]), (11.1, False))
+
     # ---- limits and missed distance
 
     def test_never_over_the_limits(self):
