@@ -7,6 +7,7 @@
 {% if page.tiles %}<div class="tiles">{% for t in page.tiles %}<{{ 'a href="%s"'|format(t.href)|safe if t.href else 'div' }} class="card tile"><h3>{{ t.label }}</h3><b>{{ t.value }}</b><span class="sub">{{ t.note }}</span>{% if t.spark %}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d="{{ t.spark }}"/></svg>{% endif %}</{{ 'a' if t.href else 'div' }}>{% endfor %}</div>{% endif %}
 {% for g in page.groups if g.cards %}
 {% if g.folded %}<details class="more"><summary><h2>{{ g.title }}</h2></summary>{% elif g.title %}<h2>{{ g.title }}</h2>{% endif %}
+{% if g.seasons %}<div class="pick"><span class="sub">Season starts</span><div class="ranges" role="group" aria-label="Season starts">{% for key, name in season_starts %}<a href="?season_start={{ key }}"{% if key == g.seasons %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</div></div>{% endif %}
 {% if g.note %}<p class="intro">{{ g.note }}</p>{% endif %}
 <div class="grid">{% for c in g.cards %}{{ m.card(c, syncs) }}{% endfor %}</div>
 {% if g.folded %}</details>{% endif %}

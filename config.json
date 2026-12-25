@@ -1,7 +1,8 @@
 {
   "easy_hr_cap": 150,
   "run_steps_km_per_week": [{"km": 6, "label": "2 × 3 km"}, {"km": 10, "label": "2 × 5 km"}],
-  "run_start_km_per_week": 5.5,
+  "run_start": {"runs": 2, "km": 3},
+  "season_start": "03-01",
   "ftp_goal": {"watts": 300, "date": "2027-05-31"},
   "marathon_goal": {"hours": 3, "text": "Sub-3 marathon"},
   "outdoor_power_from": "2026-03-15",

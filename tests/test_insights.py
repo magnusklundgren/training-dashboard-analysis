@@ -53,7 +53,7 @@ class Load(unittest.TestCase):
         self.assertEqual((p["end"], p["rise"]), (50, 0))
 
     def test_run_plan_holds_every_fourth_week_and_stops_at_the_goal(self):
-        km = [x[1] for x in ins.run_plan(season(base()), 20)["points"]]
+        km = [x[1] for x in ins.run_plan(season(base()), 20, 5)["points"]]
         self.assertEqual(km, [5, 6, 7.2, 8.6, 8.6, 10])
 
 
@@ -122,7 +122,7 @@ class UnknownSessions(unittest.TestCase):
         d = base()
         d["activities"].append(dict(id="h", start_date_local=ago(1) + "T08:00:00"))
         s = season(d)
-        cal = next(c for g in pages.history(s, "all")["groups"] for c in g["cards"] if c["title"] == "Every day")["spec"]["days"]
+        cal = next(c for g in pages.history(s, pages.window(s, "all"))["groups"] for c in g["cards"] if c["title"] == "Every day")["spec"]["days"]
         self.assertEqual(cal[-2], [ago(1), 0, "Unknown session", True])
         d["activities"].pop()
         self.assertEqual(ins.after_load(season(d), season(d).hrv)["Rest"][1] - 1, ins.after_load(s, s.hrv)["Rest"][1])
@@ -133,18 +133,42 @@ class Seasons(unittest.TestCase):
     def test_earlier_season_is_moved_onto_this_one(self):
         d = base()  # today is 10 June 2026
         d["activities"] = [ride("a", "2025-06-03", secs=7200), ride("b", "2026-06-02", secs=3600)]
-        got = ins.seasons(season(d))
+        got = ins.seasons(season(d), "06-01")
         self.assertEqual(list(got), ["2025/26", "2026/27"])
-        self.assertEqual((got["2025/26"][2], got["2026/27"][-1]), (["2026-06-03", 2.0], ["2026-06-10", 1.0]))
+        self.assertEqual((got["2025/26"][0], got["2026/27"][-1]), (["2026-06-03", 2.0], ["2026-06-10", 1.0]))
+
+
+    def test_ranges_and_their_first_and_last_day(self):
+        d = base()  # today is 10 June 2026
+        d["activities"] = [ride("a", "2024-06-03"), ride("b", "2026-06-02")]
+        s = season(d)
+        self.assertEqual([k for k, _ in pages.ranges(s, "03-01")], ["90", "182", "365", "ytd", "season", "season-2025", "season-2024", "all"])
+        self.assertNotIn("season", dict(pages.ranges(s, "01-01")))
+        got = lambda span, start="03-01": (w := pages.window(s, span, start)) and (w.start, w.end)
+        self.assertEqual(got("ytd"), ("2026-01-01", None))
+        self.assertEqual(got("season"), ("2026-03-01", None))
+        self.assertEqual(got("season", "07-01"), ("2025-07-01", None))
+        self.assertEqual(got("season-2025"), ("2025-03-01", "2026-02-28"))
+        self.assertEqual(got("season-2024"), ("2024-06-03", "2025-02-28"))  # no days before the first session
+        self.assertEqual(got("all"), ("2024-06-03", None))
+
+    def test_a_past_season_leaves_out_what_came_after(self):
+        d = base()
+        d["activities"] = [ride("a", "2025-06-03"), ride("b", "2026-02-28"), ride("c", "2026-03-01")]
+        s = season(d)
+        page = pages.history(s, pages.window(s, "season-2025", "03-01"), "03-01")
+        days = page["groups"][0]["cards"][0]["spec"]["days"]
+        self.assertEqual((days[0][0], days[-1][0], page["tiles"][0]["value"]), ("2025-06-03", "2026-02-28", "2"))
 
 
 class Pages(unittest.TestCase):
     def check(self, d):
         s = season(d)
         for name, page in pages.PAGES.items():
-            for span, _ in pages.RANGES:
-                with self.subTest(name, span=span):
-                    page(s, span)
+            for start, _ in pages.SEASON_STARTS:
+                for span, _ in pages.ranges(s, start):
+                    with self.subTest(name, span=span, start=start):
+                        page(s, pages.window(s, span, start), *([start] if name == "history" else []))
 
     def test_every_page_with_full_and_with_little_data(self):
         self.check(scenario())

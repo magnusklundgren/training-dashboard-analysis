@@ -8,7 +8,7 @@
 {% elif p.runs %}<p class="big">{% if p.state == "ask" %}No more than {% endif %}{{ p.runs|length }} × {{ p.runs[0] }} km</p><p>{{ p.total }} km in all{% if p.minutes %}, about {{ p.minutes }} minutes{% endif %}, every run easy.{% if p.left %} Done so far: {{ p.left.done }} km. {% if p.left.runs %}Left: {{ p.left.runs|length }} × {{ p.left.runs[0] }} km.{% else %}That is enough for this week.{% endif %}{% endif %}</p>{% endif %}
 {% if p.why %}<ul class="why">{% for x in p.why %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
 {% if p.note %}<p>{{ p.note }}</p>{% endif %}
-{% if p.before and not short %}<p class="sub">Finished weeks before it, newest first: {{ p.before|join(", ") }} km. The start is {{ p.base }} km, the lower of the two-week and four-week averages.</p>{% endif %}</div>
+{% if p.before and not short %}<p class="sub">Finished weeks before it, newest first: {{ p.before|join(", ") }} km. {% if p.start %}The lower of the two-week and four-week averages is {{ p.base }} km, which is less than where the ramp starts, so this is the start.{% else %}The start is {{ p.base }} km, the lower of the two-week and four-week averages.{% endif %}</p>{% endif %}</div>
 {% endmacro %}
 {% macro scale(name, label, value) %}<fieldset class="scale"><legend>{{ label }}</legend><div>{% for v in [""] + range(11)|list %}<label><input type="radio" name="{{ name }}" value="{{ v }}"{% if (value is none and v == "") or (value is not none and v == value) %} checked{% endif %}><span>{{ "–" if v == "" else v }}</span></label>{% endfor %}</div></fieldset>{% endmacro %}
 {% macro card(c, syncs) %}
